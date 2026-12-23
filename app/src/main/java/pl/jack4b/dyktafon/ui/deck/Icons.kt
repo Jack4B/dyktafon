@@ -1,0 +1,43 @@
+package pl.jack4b.dyktafon.ui.deck
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.unit.dp
+
+/** Własny mały zestaw ikon: symbole z klawiszy magnetofonu i kilka liniowych. */
+object Icons {
+    val Play = solid("M7 4l13 8-13 8z")
+    val Pause = solid("M6 4h4v16H6zM14 4h4v16h-4z")
+    val Stop = solid("M5 5h14v14H5z")
+    val Rewind = solid("M12 5v14L2 12zM22 5v14l-10-7z")
+    val Forward = solid("M12 5v14l10-7zM2 5v14l10-7z")
+    val Record = solid("M12 4.5a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15z")
+    val More = solid("M5 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM19 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4z")
+    val Back = line("M15 4l-8 8 8 8")
+    val Search = line("M10.5 4.5a6 6 0 1 0 0 12a6 6 0 1 0 0-12zM15 15l5.5 5.5")
+    val Settings = line("M4 7h9M17 7h3M4 17h3M11 17h9M15 4.8a2.200 2.200 0 1 0 0 4.400a2.200 2.200 0 1 0 0-4.400zM9 14.800a2.200 2.200 0 1 0 0 4.400a2.200 2.200 0 1 0 0-4.400z")
+    val Flag = line("M6 21V4h12l-3 4.5L18 13H6")
+    val Check = line("M5 12l5 5 9-10")
+    val Close = line("M5 5l14 14M19 5L5 19")
+    val Clock = line("M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 1 0 0-17zM12 7v5l3.500 2")
+
+    private fun solid(path: String) = build(path) { data ->
+        addPath(PathParser().parsePathString(data).toNodes(), fill = SolidColor(Color.White))
+    }
+
+    private fun line(path: String) = build(path) { data ->
+        addPath(
+            PathParser().parsePathString(data).toNodes(),
+            stroke = SolidColor(Color.White), strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+        )
+    }
+
+    private fun build(path: String, block: ImageVector.Builder.(String) -> Unit) =
+        ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+            .apply { block(path) }.build()
+}

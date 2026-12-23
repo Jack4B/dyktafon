@@ -1,0 +1,248 @@
+package pl.jack4b.dyktafon.ui.screens
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+import android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
+import kotlinx.coroutines.launch
+import pl.jack4b.dyktafon.BuildConfig
+import pl.jack4b.dyktafon.ai.ModelSpec
+import pl.jack4b.dyktafon.ai.ModelState
+import pl.jack4b.dyktafon.data.LlmBackend
+import pl.jack4b.dyktafon.data.Power
+import pl.jack4b.dyktafon.data.Quality
+import pl.jack4b.dyktafon.data.Settings
+import pl.jack4b.dyktafon.ui.LocalUi
+import pl.jack4b.dyktafon.ui.PlanKey
+import pl.jack4b.dyktafon.ui.SlotsKey
+import pl.jack4b.dyktafon.ui.deck.FlatButton
+import pl.jack4b.dyktafon.ui.deck.Screen
+import pl.jack4b.dyktafon.ui.deck.Segmented
+import pl.jack4b.dyktafon.ui.deck.SwitchRow
+import pl.jack4b.dyktafon.ui.deck.TopBar
+import pl.jack4b.dyktafon.ui.duration
+import pl.jack4b.dyktafon.ui.recordings
+import pl.jack4b.dyktafon.ui.size
+import pl.jack4b.dyktafon.ui.theme.Deck
+import pl.jack4b.dyktafon.ui.theme.Type
+import pl.jack4b.dyktafon.work.DownloadWorker
+
+@SuppressLint("BatteryLife") // Aplikacja instalowana poza sklepem, praca w oknie nocnym to jej główna funkcja.
+@Composable
+fun SettingsScreen() {
+    val ui = LocalUi.current
+    val context = LocalContext.current
+    val graph = ui.graph
+    val s by graph.settings.flow.collectAsStateWithLifecycle(Settings())
+    val models by graph.models.states.collectAsStateWithLifecycle()
+    val trash by graph.library.dao.trash().collectAsStateWithLifecycle(emptyList())
+    var showTrash by remember { mutableStateOf(false) }
+    var download by remember { mutableStateOf<ModelSpec?>(null) }
+    var remove by remember { mutableStateOf<ModelSpec?>(null) }
+    var exempt by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    LifecycleResumeEffect(Unit) {
+        exempt = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+        onPauseOrDispose { }
+    }
+    fun change(block: (Settings) -> Settings) = ui.launch { graph.settings.update(block) }
+
+    fun backupJob(label: String, block: suspend () -> String) {
+        busy = label
+        // W zakresie aplikacji: wyjście z ekranu nie urywa kopii w połowie.
+        graph.scope.launch {
+            val message = runCatching { block() }.getOrElse { it.message ?: "Nie udało się" }
+            busy = null
+            ui.say(message)
+        }
+    }
+    val app = context.applicationContext
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) backupJob("Zapisuję kopię") { graph.backup.export(app, uri); "Kopia zapisana" }
+    }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) backupJob("Wczytuję kopię") { "Wczytano: ${recordings(graph.backup.import(app, uri))}" }
+    }
+
+    Screen {
+        TopBar("Ustawienia", { ui.back() })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 24.dp)) {
+            Section("Modele w telefonie")
+            Text("Wszystko liczy się na miejscu. Internet jest potrzebny tylko do pobrania.", color = Deck.Dim, style = Type.Small)
+            Spacer(Modifier.height(8.dp))
+            ModelSpec.entries.forEach { spec ->
+                ModelRow(
+                    spec, models[spec] ?: ModelState.Missing,
+                    {
+                        val metered = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+                        if (metered) download = spec else DownloadWorker.start(context, spec, wifiOnly = true)
+                    },
+                    { DownloadWorker.cancel(context, spec) }) { remove = spec }
+            }
+            if (s.llmReport.isNotEmpty() || models[ModelSpec.SUMMARY] == ModelState.Ready) {
+                Text("Streszczenia licz na", Modifier.padding(top = 10.dp, bottom = 6.dp), color = Deck.Ink, style = Type.Strong)
+                Segmented(
+                    listOf(LlmBackend.AUTO to "Sam wybierz", LlmBackend.GPU to "GPU", LlmBackend.CPU to "Procesor"),
+                    s.llmBackend, { v -> change { it.copy(llmBackend = v, llmReport = if (v == LlmBackend.AUTO) "" else it.llmReport) } },
+                )
+                Text(
+                    s.llmReport.ifEmpty { "Przy pierwszym streszczeniu telefon porówna GPU z procesorem i wybierze szybszy, który nie myli liczb." },
+                    Modifier.padding(top = 6.dp), color = Deck.Dim, style = Type.Small,
+                )
+            }
+
+            Section("Moc transkrypcji")
+            Segmented(Power.entries.map { it to it.label }, s.power, { v -> change { it.copy(power = v) } })
+            Text(
+                s.power.hint + if (s.measuredSpeed > 0) ". Ostatnio: godzina nagrania w ${duration((3_600_000 / s.measuredSpeed).toLong())}" else "",
+                Modifier.padding(top = 6.dp), color = Deck.Dim, style = Type.Small,
+            )
+            LinkRow("Godziny pracy i kolejka", if (s.planEnabled) "Plan włączony" else "Tylko ręcznie") { ui.open(PlanKey) }
+
+            Section("Nagrywanie")
+            Segmented(Quality.entries.map { it to it.label }, s.quality, { v -> change { it.copy(quality = v) } })
+            Text("Opus ${s.quality.bitrate / 1000} kb/s, ${s.quality.hint}", Modifier.padding(top = 6.dp), color = Deck.Dim, style = Type.Small)
+            SwitchRow("Pomijaj ciszę", "Taśma staje, gdy nikt nie mówi", s.skipSilence, { v -> change { it.copy(skipSilence = v) } })
+            SwitchRow("Kieruj według stałych terminów", "Podpowiada pudełko i nazywa nagrania", s.autoName, { v -> change { it.copy(autoName = v) } })
+            LinkRow("Stałe terminy", "Zajęcia, wykłady, spotkania") { ui.open(SlotsKey) }
+
+            Section("Praca w tle na Realme")
+            Text(
+                "Realme UI potrafi uśpić aplikację w nocy. Zdejmij oszczędzanie baterii, a w informacjach o aplikacji zezwól na autostart i działanie w tle.",
+                color = Deck.Dim, style = Type.Small,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlatButton(
+                    if (exempt) "Oszczędzanie zdjęte" else "Zdejmij oszczędzanie",
+                    { context.startActivity(Intent(ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))) },
+                    Modifier.weight(1f), filled = !exempt, enabled = !exempt,
+                )
+                FlatButton(
+                    "Informacje o aplikacji",
+                    { context.startActivity(Intent(ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) },
+                    Modifier.weight(1f),
+                )
+            }
+
+            Section("Kopia i kosz")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlatButton("Zapisz kopię", { export.launch("dyktafon-${LocalDate.now()}.zip") }, Modifier.weight(1f), enabled = busy == null)
+                FlatButton("Wczytaj kopię", { import.launch(arrayOf("application/zip", "application/octet-stream")) }, Modifier.weight(1f), enabled = busy == null)
+            }
+            Text(busy ?: "Wczytuje też eksport z oryginalnego Diktafonu.", Modifier.padding(top = 6.dp), color = if (busy != null) Deck.Vfd else Deck.Dim, style = Type.Small)
+            LinkRow("Kosz", if (trash.isEmpty()) "Pusty" else "${recordings(trash.size)}, znikną po 30 dniach") { showTrash = true }
+
+            Text(
+                "Wersja ${BuildConfig.VERSION_NAME}. Transkrypcja: Parakeet TDT 0.6b v3 (NVIDIA, CC BY 4.0) i sherpa-onnx. Streszczenia: Gemma 4 E2B (Google, Apache 2.0). Pomysł: Diktafon, Jaromír Janisch (MIT).",
+                Modifier.padding(top = 24.dp), color = Deck.Dim, style = Type.Small,
+            )
+        }
+    }
+
+    download?.let { spec ->
+        Sheet("Pobrać przez dane komórkowe?", { download = null }) {
+            Text("Model waży ${size(spec.totalBytes)}. Możesz też poczekać na Wi-Fi, pobieranie ruszy wtedy samo.", color = Deck.Dim, style = Type.Body)
+            Spacer(Modifier.height(16.dp))
+            FlatButton("Poczekaj na Wi-Fi", { DownloadWorker.start(context, spec, wifiOnly = true); download = null }, Modifier.fillMaxWidth(), filled = true)
+            Spacer(Modifier.height(8.dp))
+            FlatButton("Pobierz teraz", { DownloadWorker.start(context, spec, wifiOnly = false); download = null }, Modifier.fillMaxWidth())
+        }
+    }
+    remove?.let { spec ->
+        ConfirmDialog("Usunąć model?", "Zwolni ${size(spec.totalBytes)}. Gotowe teksty zostaną, model można pobrać ponownie.", "Usuń", { remove = null }) { graph.models.delete(spec) }
+    }
+    if (showTrash) Sheet("Kosz", { showTrash = false }) {
+        if (trash.isEmpty()) Text("Kosz jest pusty.", color = Deck.Dim, style = Type.Body)
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            trash.forEach { m ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(m.title, color = Deck.Ink, style = Type.Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${duration(m.durationMs)}, ${size(m.sizeBytes)}", color = Deck.Dim, style = Type.Small)
+                    }
+                    FlatButton("Przywróć", { ui.launch { graph.library.dao.restoreMemos(listOf(m.id)) } }, height = 44.dp)
+                }
+            }
+        }
+        if (trash.isNotEmpty()) {
+            var sure by remember { mutableStateOf(false) }
+            Spacer(Modifier.height(10.dp))
+            FlatButton(
+                if (sure) "Na pewno? Tego nie da się cofnąć" else "Opróżnij kosz",
+                { if (sure) ui.launch { graph.library.eraseMemos(trash) } else sure = true },
+                Modifier.fillMaxWidth(), color = Deck.Rec,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String) = SectionTitle(title, Modifier.padding(top = 26.dp, bottom = 8.dp))
+
+@Composable
+private fun LinkRow(title: String, note: String, onClick: () -> Unit) = Column(
+    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 11.dp),
+) {
+    Text(title, color = Deck.Ink, style = Type.Strong)
+    Text(note, color = Deck.Dim, style = Type.Small)
+}
+
+@Composable
+private fun ModelRow(spec: ModelSpec, state: ModelState, onDownload: () -> Unit, onCancel: () -> Unit, onDelete: () -> Unit) = Column(
+    Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(6.dp)).background(Deck.Panel).padding(14.dp),
+) {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(spec.title, color = Deck.Ink, style = Type.Strong)
+            Text("${spec.about}. ${size(spec.totalBytes)}", color = Deck.Dim, style = Type.Small)
+            if (state is ModelState.Failed) Text(state.message, color = Deck.Rec, style = Type.Small)
+        }
+        when (state) {
+            ModelState.Ready -> FlatButton("Usuń", onDelete, height = 44.dp)
+            is ModelState.Downloading -> FlatButton("Anuluj", onCancel, height = 44.dp)
+            else -> FlatButton("Pobierz", onDownload, filled = true, height = 44.dp)
+        }
+    }
+    if (state is ModelState.Downloading) {
+        Box(Modifier.fillMaxWidth().padding(top = 12.dp).height(8.dp).clip(RoundedCornerShape(2.dp)).background(Deck.VfdOff)) {
+            Box(Modifier.fillMaxWidth(state.fraction.coerceIn(0f, 1f)).fillMaxHeight().background(Deck.Vfd))
+        }
+        Text("${(state.fraction * 100).toInt()}%", Modifier.padding(top = 4.dp), color = Deck.Vfd, style = Type.Small)
+    }
+}
