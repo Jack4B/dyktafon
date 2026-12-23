@@ -2,15 +2,22 @@ package pl.jack4b.dyktafon.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -37,20 +44,20 @@ data class Palette(
     val labels: List<Color>, val whiteOn: Set<Int>,
 )
 
-/** Wieża hi-fi: czarny front (na AMOLED-zie czerń nie świeci), wyświetlacz VFD, klawisze i wskaźniki z kaseciaka. */
+/** Wieża hi-fi w barwach starego katalogu: pożółkły papier, ciepła czerń, kolory wypłowiałe od słońca. */
 val HifiPalette = Palette(
     modern = false, light = false,
-    ground = Color(0xFF000000), shelf = Color(0xFF121315), panel = Color(0xFF1C1E21), raised = Color(0xFF303338),
-    line = Color(0xFF2A2D31), outline = Color(0xFF5B6067), ink = Color(0xFFF0EEE8), dim = Color(0xFFA9ADB2),
-    glass = Color(0xFF050B0A), accent = Color(0xFF7DF3DC), accentSoft = Color(0xFF12302B), onAccent = Color(0xFF04110E),
-    rec = Color(0xFFFF4A2E), onRec = Color(0xFF1A0400),
-    paper = Color(0xFFEFEDE6), onPaper = Color(0xFF17181A), onPaperDim = Color(0xFF4B4E52),
-    fill = Color(0xFFEFEDE6), onFill = Color(0xFF17181A), onFillAccent = Color(0xFF9C2410),
+    ground = Color(0xFF000000), shelf = Color(0xFF141210), panel = Color(0xFF201D1A), raised = Color(0xFF36312B),
+    line = Color(0xFF2F2A25), outline = Color(0xFF6C655A), ink = Color(0xFFE9E2D3), dim = Color(0xFFADA594),
+    glass = Color(0xFF080B09), accent = Color(0xFFA3CDBB), accentSoft = Color(0xFF1F2F29), onAccent = Color(0xFF0B120F),
+    rec = Color(0xFFD0705A), onRec = Color(0xFF180602),
+    paper = Color(0xFFE2D9C3), onPaper = Color(0xFF211C16), onPaperDim = Color(0xFF574E42),
+    fill = Color(0xFFE2D9C3), onFill = Color(0xFF211C16), onFillAccent = Color(0xFF84391F),
     labels = listOf(
-        Color(0xFFE4502B), Color(0xFFF0B429), Color(0xFF2F62D9), Color(0xFF1F9D8B),
-        Color(0xFFC04A8C), Color(0xFF8CB43A), Color(0xFF7A5BD0), Color(0xFF9AA0A8),
+        Color(0xFFBE6F55), Color(0xFFCBA65A), Color(0xFF53708C), Color(0xFF6E9A8D),
+        Color(0xFFB57C88), Color(0xFF959C68), Color(0xFF746A8E), Color(0xFFA39C8E),
     ),
-    whiteOn = setOf(2, 4, 6),
+    whiteOn = setOf(2, 6),
 )
 
 private val modernLabels = listOf(
@@ -173,9 +180,36 @@ fun paletteOf(style: Style, dark: Boolean) = when {
     else -> ModernLight
 }
 
+/** Barwy stylu, w razie potrzeby przestrojone do tapety. Kolory pudełek zostają, bo po nich poznaje się zawartość. */
 @Composable
-fun DyktafonTheme(style: Style, content: @Composable () -> Unit) {
-    val palette = paletteOf(style, isSystemInDarkTheme())
+fun rememberPalette(style: Style, system: Boolean): Palette {
+    val dark = isSystemInDarkTheme()
+    val base = paletteOf(style, dark)
+    if (!system) return base
+    val context = LocalContext.current
+    // Zmiana tapety odtwarza aktywność, więc wystarczy zależność od konfiguracji.
+    return remember(style, dark, LocalConfiguration.current) {
+        if (style == Style.HIFI) base.tinted(dynamicDarkColorScheme(context))
+        else base.recolored(if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
+    }
+}
+
+/** W wieży zmienia się tylko światło wyświetlacza. */
+internal fun Palette.tinted(c: ColorScheme) = copy(accent = c.primary, accentSoft = lerp(glass, c.primary, 0.18f), onAccent = c.onPrimary)
+
+internal fun Palette.recolored(c: ColorScheme) = copy(
+    // Ciemne tło zostaje czarne: na AMOLED-zie nie świeci.
+    ground = if (light) c.surface else ground, shelf = if (light) c.surface else shelf,
+    panel = c.surfaceContainerHigh, raised = c.surfaceContainerHighest, line = c.outlineVariant, outline = c.outline,
+    ink = c.onSurface, dim = c.onSurfaceVariant,
+    glass = c.surfaceContainerHigh, accent = c.primary, accentSoft = c.primaryContainer, onAccent = c.onPrimary,
+    paper = c.surfaceContainerHigh, onPaper = c.onSurface, onPaperDim = c.onSurfaceVariant,
+    fill = c.primary, onFill = c.onPrimary, onFillAccent = c.inversePrimary,
+)
+
+@Composable
+fun DyktafonTheme(style: Style, systemColors: Boolean = false, content: @Composable () -> Unit) {
+    val palette = rememberPalette(style, systemColors)
     // Zapis przed pierwszym odczytem w tej kompozycji, więc nie ma klatki w starym stylu.
     if (Deck.palette != palette) Deck.palette = palette
     val view = LocalView.current

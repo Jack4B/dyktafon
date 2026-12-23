@@ -103,6 +103,11 @@ fun LibraryScreen() {
     val slots by library.dao.slots().collectAsStateWithLifecycle(emptyList())
     val queue by library.dao.queue().collectAsStateWithLifecycle(emptyList())
     val settings by ui.graph.settings.flow.collectAsStateWithLifecycle(Settings())
+    val update by ui.graph.updater.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        // Prosto z magazynu: stan ekranu zaczyna od wartości domyślnych, a tu liczy się wybór użytkownika.
+        if (ui.graph.settings.get().checkUpdates) ui.graph.updater.checkQuietly()
+    }
     val suggested = rememberTarget(tapes, slots)
     var chosen by remember { mutableStateOf<RecordTarget?>(null) }
     val target = chosen ?: suggested
@@ -140,6 +145,9 @@ fun LibraryScreen() {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            update.release?.takeIf { it.version != settings.skippedVersion }?.let { release ->
+                item(key = "update", span = { GridItemSpan(2) }) { UpdateNotice(release, Modifier.animateItem()) }
+            }
             if (loadedBoxes?.isEmpty() == true && tapes.isEmpty() && loose == 0) {
                 item(span = { GridItemSpan(2) }) {
                     Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {

@@ -23,6 +23,7 @@ import pl.jack4b.dyktafon.data.LlmBackend
 import pl.jack4b.dyktafon.data.SettingsStore
 import pl.jack4b.dyktafon.data.TapeDatabase
 import pl.jack4b.dyktafon.work.Processing
+import pl.jack4b.dyktafon.work.Updater
 
 /** Ręcznie złożone zależności: jedna aplikacja, jeden moduł, nie potrzeba do tego frameworka. */
 class Graph(context: Context) {
@@ -46,6 +47,7 @@ class Graph(context: Context) {
     val player = TapePlayer(context, library, scope)
     val importer = AudioImporter(context, library)
     val backup = Backup(library)
+    val updater = Updater(context, scope, { recorder.state.value.active })
 
     fun onStart() = scope.launch {
         settings.update {

@@ -40,6 +40,7 @@ import pl.jack4b.dyktafon.data.Segment
 import pl.jack4b.dyktafon.data.SettingsStore
 import pl.jack4b.dyktafon.data.Slot
 import pl.jack4b.dyktafon.data.TapeDatabase
+import pl.jack4b.dyktafon.work.Updater
 import pl.jack4b.dyktafon.data.Transcript
 import pl.jack4b.dyktafon.data.Word
 
@@ -236,5 +237,67 @@ class LibraryTest {
 
     private companion object {
         var store: SettingsStore? = null
+    }
+
+    private fun releaseJson(version: String, url: String, data: ByteArray) = """{"tag_name":"v$version","body":"## Zmiany\n- **Nowe** gesty","assets":[
+        {"name":"notes.txt","size":1,"browser_download_url":"x"},
+        {"name":"dyktafon.apk","size":${data.size},"digest":"sha256:${MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }}","browser_download_url":"$url"}]}"""
+
+    @Test fun `aktualizacja sprawdza pobiera i otwiera instalator`() = runBlocking {
+        val data = ByteArray(300_000) { (it * 7).toByte() }
+        var latest = "2.3.0"
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val base = "http://127.0.0.1:${server.address.port}"
+        fun reply(path: String, body: () -> ByteArray?) = server.createContext(path) { x ->
+            val b = body()
+            x.sendResponseHeaders(if (b == null) 404 else 200, b?.size?.toLong() ?: -1)
+            x.responseBody.use { if (b != null) it.write(b) }
+        }
+        reply("/latest") { releaseJson(latest, "$base/apk", data).toByteArray() }
+        reply("/none") { null }
+        reply("/apk") { data }
+        server.start()
+        var recording = true
+        var problem: String? = null
+        val shadow = org.robolectric.Shadows.shadowOf(context as android.app.Application)
+        fun updater(path: String = "/latest") = Updater(context, this, { recording }, base + path, "2.2.0", { problem })
+        try {
+            val u = updater()
+            u.check()!!.join()
+            assertEquals("2.3.0", u.state.value.release!!.version)
+            assertEquals("- Nowe gesty", u.state.value.release!!.notes)
+            assertFalse(u.state.value.ready)
+            assertNull("samo sprawdzenie niczego nie pobiera", File(context.cacheDir, "update").listFiles()?.firstOrNull())
+
+            u.start()!!.join()
+            assertTrue(File(context.cacheDir, "update/2.3.0.apk").readBytes().contentEquals(data))
+            assertTrue(u.state.value.ready)
+            assertNull("nie wolno przerwać nagrania", shadow.nextStartedActivity)
+            recording = false
+            u.start()
+            val intent = shadow.nextStartedActivity
+            assertEquals("application/vnd.android.package-archive", intent.type)
+            assertTrue(context.contentResolver.openInputStream(intent.data!!)!!.use { it.readBytes() }.contentEquals(data))
+
+            // Po ponownym uruchomieniu pobrana paczka czeka, a gdy wersja przestaje być nowsza, znika.
+            updater().run { check()!!.join(); assertTrue(state.value.ready) }
+            latest = "2.2.0"
+            updater().run { check()!!.join(); assertNull(state.value.release); assertEquals("Masz najnowszą wersję", state.value.message) }
+            assertEquals(0, File(context.cacheDir, "update").listFiles()!!.size)
+
+            latest = "2.3.0"
+            problem = "Zły podpis"
+            updater().run {
+                check()!!.join()
+                start()!!.join()
+                assertEquals("Zły podpis", state.value.message)
+                assertFalse(state.value.ready)
+            }
+            assertNull(shadow.nextStartedActivity)
+            updater("/none").run { check()!!.join(); assertTrue(state.value.message!!.startsWith("Nie ma jeszcze")) }
+            updater("/none").run { check(quiet = true)!!.join(); assertNull(state.value.message) }
+        } finally {
+            server.stop(0)
+        }
     }
 }

@@ -53,6 +53,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -136,22 +137,22 @@ fun VuMeter(label: String, level: () -> Float, modifier: Modifier = Modifier) {
         modifier.aspectRatio(160f / 92f).clip(RoundedCornerShape(6.dp))
             .clearAndSetSemantics { contentDescription = "Wskaźnik $label" },
     ) {
-        drawRect(Brush.verticalGradient(listOf(Color(0xFFFFF6DA), Color(0xFFF6DD9C))))
+        drawRect(Brush.verticalGradient(listOf(Color(0xFFF1E4BF), Color(0xFFE0C88E))))
         val k = size.width / 160f
         scale(k, k, Offset.Zero) {
             val pivot = Offset(80f, 104f)
             drawArc(Color(0xFF15181C), 222f, 60f, false, Offset(6f, 30f), Size(148f, 148f), style = Stroke(1.5f))
-            drawArc(Color(0xFFC8230F), 282f, 36f, false, Offset(6f, 30f), Size(148f, 148f), style = Stroke(3f))
+            drawArc(Color(0xFFA8432E), 282f, 36f, false, Offset(6f, 30f), Size(148f, 148f), style = Stroke(3f))
             repeat(11) { i ->
                 rotate(-48 + i * 9.6f, pivot) {
                     val red = i > 7
                     drawLine(
-                        if (red) Color(0xFFC8230F) else Color(0xFF15181C),
+                        if (red) Color(0xFFA8432E) else Color(0xFF15181C),
                         Offset(80f, if (i % 2 == 0) 20f else 24f), Offset(80f, 30f), if (red) 3f else 1.8f,
                     )
                 }
             }
-            rotate(-48 + needle * 96f, pivot) { drawLine(Color(0xFFC8230F), Offset(80f, 100f), Offset(80f, 24f), 2.2f) }
+            rotate(-48 + needle * 96f, pivot) { drawLine(Color(0xFFA8432E), Offset(80f, 100f), Offset(80f, 24f), 2.2f) }
             drawCircle(Color(0xFF15181C), 28f, Offset(80f, 110f))
         }
         drawText(text, topLeft = Offset((size.width - text.size.width) / 2, size.height * 0.56f))
@@ -181,8 +182,8 @@ fun RowScope.PianoKey(
     val pressed by source.collectIsPressedAsState()
     val down by animateDpAsState(if (pressed || held) 7.dp else 0.dp, spring(stiffness = Spring.StiffnessHigh), label = "key")
     val rec = look == KeyLook.RECORD
-    val face = if (rec) listOf(Color(0xFFFF7355), Color(0xFFE03A1E)) else listOf(Color(0xFFF3F4F4), Color(0xFFCED1D4))
-    val lip = if (rec) listOf(Color(0xFF8C1D0A), Color(0xFFB92C14)) else listOf(Color(0xFF93989D), Color(0xFFB9BDC1))
+    val face = if (rec) listOf(Color(0xFFD88470), Color(0xFFB95B45)) else listOf(Color(0xFFE8E2D5), Color(0xFFC6BFB0))
+    val lip = if (rec) listOf(Color(0xFF6B2F22), Color(0xFF934534)) else listOf(Color(0xFF8E8778), Color(0xFFB1AA9B))
     val ink = if (rec) Deck.OnRec else Color(0xFF15181C)
     Column(
         modifier.weight(weight).height(76.dp).offset { IntOffset(0, down.roundToPx()) }
@@ -215,8 +216,8 @@ fun KeyBar(modifier: Modifier = Modifier, keys: @Composable RowScope.() -> Unit)
         .clip(RoundedCornerShape(38.dp)).background(Deck.Panel).padding(8.dp),
     Arrangement.spacedBy(4.dp), Alignment.CenterVertically, keys,
 ) else Column(
-    modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF26292D), Color(0xFF0E0F11))))
-        .drawBehind { drawLine(Color(0xFF4A4E54), Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) },
+    modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF2A2622), Color(0xFF110F0D))))
+        .drawBehind { drawLine(Color(0xFF544D44), Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) },
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).navigationBarsPadding().padding(bottom = 16.dp),
@@ -241,10 +242,10 @@ fun SlideSwitch(checked: Boolean, modifier: Modifier = Modifier) {
                 .background(if (checked) Deck.Vfd else Color.Black).border(1.dp, Deck.Outline, RoundedCornerShape(4.dp)),
         )
         Canvas(Modifier.offset { IntOffset(x.roundToPx(), 0) }.size(28.dp, 32.dp).clip(RoundedCornerShape(4.dp))) {
-            drawRect(Brush.verticalGradient(listOf(Color(0xFFF3F4F4), Color(0xFFB9BDC1))))
+            drawRect(Brush.verticalGradient(listOf(Color(0xFFE8E2D5), Color(0xFFB1AA9B))))
             var at = 5.dp.toPx()
             while (at < size.width - 4.dp.toPx()) {
-                drawLine(Color(0xFF7E8489), Offset(at, 5.dp.toPx()), Offset(at, size.height - 5.dp.toPx()), 1.5.dp.toPx())
+                drawLine(Color(0xFF7F786A), Offset(at, 5.dp.toPx()), Offset(at, size.height - 5.dp.toPx()), 1.5.dp.toPx())
                 at += 4.5.dp.toPx()
             }
         }
@@ -366,7 +367,7 @@ fun BoxArt(title: String, note: String, colorIndex: Int, tapes: List<Int>, onCli
 fun TapeStrip(
     parts: List<Pair<Long, ByteArray>>, positionMs: () -> Long, onSeek: (Long) -> Unit,
     marks: List<Long> = emptyList(), modifier: Modifier = Modifier,
-    done: Color = Deck.Vfd, todo: Color = Color(0xFF2B5F56), gap: Color = Deck.Glass,
+    done: Color = Deck.Vfd, todo: Color = lerp(Deck.Glass, Deck.Vfd, 0.36f), gap: Color = Deck.Glass,
 ) {
     val modern = Deck.modern
     // Podczas przeciągania fala idzie za palcem, a dźwięk przeskakuje dopiero po puszczeniu.

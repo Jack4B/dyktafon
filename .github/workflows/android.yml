@@ -36,7 +36,6 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: dyktafon
         run: |
-          export VERSION_CODE=$((21000 + GITHUB_RUN_NUMBER))
           ./gradlew :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk dyktafon.apk
       - uses: actions/upload-artifact@v4
@@ -49,7 +48,11 @@ jobs:
           name: ekrany
           path: app/build/outputs/roborazzi
       - name: Wydanie
-        if: startsWith(github.ref, 'refs/tags/v')
+        # Bez klucza wydaniowego paczka nie zainstaluje się na istniejącej aplikacji.
+        if: startsWith(github.ref, 'refs/tags/v') && env.KEYSTORE_FILE != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dyktafon.apk --generate-notes
+        run: |
+          grep -q "versionName = \"${GITHUB_REF_NAME#v}\"" app/build.gradle.kts || { echo "Tag nie zgadza się z versionName"; exit 1; }
+          awk -v h="## ${GITHUB_REF_NAME#v}" '$0==h{p=1;next} /^## /{p=0} p' ZMIANY.md > notes.md
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" dyktafon.apk --title "Dyktafon ${GITHUB_REF_NAME#v}" --notes-file notes.md

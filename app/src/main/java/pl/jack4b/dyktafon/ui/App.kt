@@ -49,6 +49,7 @@ import pl.jack4b.dyktafon.ui.screens.LibraryScreen
 import pl.jack4b.dyktafon.ui.screens.PlanScreen
 import pl.jack4b.dyktafon.ui.screens.RecordScreen
 import pl.jack4b.dyktafon.ui.screens.SearchScreen
+import pl.jack4b.dyktafon.ui.screens.SettingsGroupScreen
 import pl.jack4b.dyktafon.ui.screens.SettingsScreen
 import pl.jack4b.dyktafon.ui.screens.SlotsScreen
 import pl.jack4b.dyktafon.ui.theme.Deck
@@ -62,7 +63,7 @@ fun App(
 ) {
     val settings by graph.settings.flow.collectAsStateWithLifecycle(null)
     // Bez tego nowy styl zaczynałby się mignięciem starego.
-    settings?.let { s -> DyktafonTheme(s.style) { Main(graph, recordRequests, stack) } }
+    settings?.let { s -> DyktafonTheme(s.style, s.systemColors) { Main(graph, recordRequests, stack) } }
 }
 
 @Composable
@@ -144,6 +145,7 @@ private fun Main(graph: Graph, recordRequests: Int, stack: NavBackStack<NavKey>)
                     entry<SlotsKey> { SlotsScreen() }
                     entry<SearchKey> { SearchScreen(it.boxId) }
                     entry<SettingsKey> { SettingsScreen() }
+                    entry<SettingsGroupKey> { SettingsGroupScreen(it.group) }
                 },
             )
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp)) {

@@ -28,6 +28,13 @@ import pl.jack4b.dyktafon.data.RecordTarget
 
 @Serializable data object SettingsKey : NavKey
 
+enum class SettingsGroup(val title: String) {
+    LOOK("Wygląd"), GESTURES("Gesty"), RECORDING("Nagrywanie"), SPEECH("Transkrypcja"),
+    PHONE("Praca w tle"), BACKUP("Kopia i kosz"), ABOUT("Aktualizacje"),
+}
+
+@Serializable data class SettingsGroupKey(val group: SettingsGroup) : NavKey
+
 /** To, czego ekrany potrzebują od aplikacji: nawigacja, komunikaty i start nagrania. */
 class Ui(
     val graph: Graph,

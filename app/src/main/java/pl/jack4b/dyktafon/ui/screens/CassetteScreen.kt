@@ -66,7 +66,8 @@ import pl.jack4b.dyktafon.data.Swipe
 import pl.jack4b.dyktafon.data.Transcript
 import pl.jack4b.dyktafon.data.edited
 import pl.jack4b.dyktafon.ui.LocalUi
-import pl.jack4b.dyktafon.ui.SettingsKey
+import pl.jack4b.dyktafon.ui.SettingsGroup
+import pl.jack4b.dyktafon.ui.SettingsGroupKey
 import pl.jack4b.dyktafon.ui.counter
 import pl.jack4b.dyktafon.ui.date
 import pl.jack4b.dyktafon.ui.deck.CassetteArt
@@ -139,7 +140,7 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
     fun request(ids: List<String>, type: JobType, mode: JobMode) {
         val spec = if (type == JobType.TRANSCRIBE) ModelSpec.SPEECH else ModelSpec.SUMMARY
         if (models[spec] != ModelState.Ready) {
-            ui.say("Najpierw pobierz model: ${spec.title.lowercase()}", "Pobierz") { ui.open(SettingsKey) }
+            ui.say("Najpierw pobierz model: ${spec.title.lowercase()}", "Pobierz") { ui.open(SettingsGroupKey(SettingsGroup.SPEECH)) }
             return
         }
         ui.launch {

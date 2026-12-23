@@ -12,12 +12,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -49,7 +52,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import kotlinx.coroutines.launch
-import pl.jack4b.dyktafon.BuildConfig
 import pl.jack4b.dyktafon.ai.ModelSpec
 import pl.jack4b.dyktafon.ai.ModelState
 import pl.jack4b.dyktafon.data.LlmBackend
@@ -59,9 +61,15 @@ import pl.jack4b.dyktafon.data.Settings
 import pl.jack4b.dyktafon.data.Style
 import pl.jack4b.dyktafon.data.Swipe
 import pl.jack4b.dyktafon.ui.LocalUi
+import pl.jack4b.dyktafon.BuildConfig
 import pl.jack4b.dyktafon.ui.PlanKey
+import pl.jack4b.dyktafon.ui.SettingsGroup
+import pl.jack4b.dyktafon.ui.SettingsGroupKey
+import pl.jack4b.dyktafon.ui.Ui
+import pl.jack4b.dyktafon.ui.clock
 import pl.jack4b.dyktafon.ui.SlotsKey
 import pl.jack4b.dyktafon.ui.deck.FlatButton
+import pl.jack4b.dyktafon.ui.deck.Icons
 import pl.jack4b.dyktafon.ui.deck.Screen
 import pl.jack4b.dyktafon.ui.deck.Segmented
 import pl.jack4b.dyktafon.ui.deck.SwitchRow
@@ -72,29 +80,227 @@ import pl.jack4b.dyktafon.ui.recordings
 import pl.jack4b.dyktafon.ui.size
 import pl.jack4b.dyktafon.ui.theme.Deck
 import pl.jack4b.dyktafon.ui.theme.Type
-import pl.jack4b.dyktafon.ui.theme.paletteOf
+import pl.jack4b.dyktafon.ui.theme.rememberPalette
 import pl.jack4b.dyktafon.work.DownloadWorker
 
-@SuppressLint("BatteryLife") // Aplikacja instalowana poza sklepem, praca w oknie nocnym to jej główna funkcja.
+/** Spis grup z tym, co jest w nich ustawione, żeby często nie trzeba było wchodzić głębiej. */
 @Composable
 fun SettingsScreen() {
     val ui = LocalUi.current
-    val context = LocalContext.current
     val graph = ui.graph
     val s by graph.settings.flow.collectAsStateWithLifecycle(Settings())
     val models by graph.models.states.collectAsStateWithLifecycle()
     val trash by graph.library.dao.trash().collectAsStateWithLifecycle(emptyList())
-    var swiping by remember { mutableStateOf<String?>(null) }
-    var showTrash by remember { mutableStateOf(false) }
-    var download by remember { mutableStateOf<ModelSpec?>(null) }
-    var remove by remember { mutableStateOf<ModelSpec?>(null) }
+    val update by graph.updater.state.collectAsStateWithLifecycle()
+    val exempt = rememberExempt()
+    SettingsPage("Ustawienia") {
+        SettingsGroup.entries.forEach { group ->
+            val (icon, note) = when (group) {
+                SettingsGroup.LOOK -> Icons.Palette to s.style.label + if (s.systemColors) ", kolory systemowe" else ""
+                SettingsGroup.GESTURES -> Icons.Swipe to "W lewo: ${s.swipeLeft.label.lowercase()}, w prawo: ${s.swipeRight.label.lowercase()}"
+                SettingsGroup.RECORDING -> Icons.Mic to "${s.quality.label}, ${s.quality.hint}"
+                SettingsGroup.SPEECH -> Icons.Text to when {
+                    models[ModelSpec.SPEECH] != ModelState.Ready -> "Pobierz model, żeby zacząć"
+                    s.planEnabled -> "W nocy, ${clock(s.windowStart)}–${clock(s.windowEnd)}"
+                    else -> "Tylko ręcznie"
+                }
+                SettingsGroup.PHONE -> Icons.Moon to if (exempt) "Oszczędzanie baterii zdjęte" else "Wymaga zgody na działanie w nocy"
+                SettingsGroup.BACKUP -> Icons.Box to if (trash.isEmpty()) "Kosz pusty" else "W koszu: ${recordings(trash.size)}"
+                SettingsGroup.ABOUT -> Icons.Update to (update.release?.let { "Jest wersja ${it.version}" } ?: "Wersja ${BuildConfig.VERSION_NAME}")
+            }
+            GroupRow(icon, group.title, note, highlight = group == SettingsGroup.ABOUT && update.release != null) { ui.open(SettingsGroupKey(group)) }
+        }
+    }
+}
+
+@Composable
+fun SettingsGroupScreen(group: SettingsGroup) = SettingsPage(group.title) {
+    when (group) {
+        SettingsGroup.LOOK -> LookSettings()
+        SettingsGroup.GESTURES -> GestureSettings()
+        SettingsGroup.RECORDING -> RecordingSettings()
+        SettingsGroup.SPEECH -> SpeechSettings()
+        SettingsGroup.PHONE -> PhoneSettings()
+        SettingsGroup.BACKUP -> BackupSettings()
+        SettingsGroup.ABOUT -> AboutSettings()
+    }
+}
+
+@Composable
+private fun SettingsPage(title: String, content: @Composable ColumnScope.() -> Unit) {
+    val ui = LocalUi.current
+    Screen {
+        TopBar(title, { ui.back() })
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(top = 12.dp, bottom = 24.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun GroupRow(icon: ImageVector, title: String, note: String, highlight: Boolean, onClick: () -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(if (Deck.modern) 24.dp else 6.dp)).background(Deck.Panel)
+        .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 15.dp),
+    Arrangement.spacedBy(18.dp), Alignment.CenterVertically,
+) {
+    Icon(icon, null, Modifier.size(26.dp), Deck.Vfd)
+    Column(Modifier.weight(1f)) {
+        Text(title, color = Deck.Ink, style = Type.Strong)
+        Text(note, color = if (highlight) Deck.Vfd else Deck.Dim, style = Type.Small)
+    }
+}
+
+/** Czy system pozwala pracować w tle; sprawdzane po każdym powrocie na ekran. */
+@Composable
+private fun rememberExempt(): Boolean {
+    val context = LocalContext.current
     var exempt by remember { mutableStateOf(true) }
-    var busy by remember { mutableStateOf<String?>(null) }
     LifecycleResumeEffect(Unit) {
         exempt = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
         onPauseOrDispose { }
     }
-    fun change(block: (Settings) -> Settings) = ui.launch { graph.settings.update(block) }
+    return exempt
+}
+
+private fun Ui.change(block: (Settings) -> Settings) = launch { graph.settings.update(block) }
+
+@Composable
+private fun LookSettings() {
+    val ui = LocalUi.current
+    val graph = ui.graph
+    val s by graph.settings.flow.collectAsStateWithLifecycle(Settings())
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Style.entries.forEach { style ->
+            StyleCard(style, s.style == style, s.systemColors, Modifier.weight(1f)) { ui.change { it.copy(style = style) } }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    SwitchRow(
+        "Kolory systemowe",
+        if (Deck.modern) "Barwy z tapety telefonu. Pudełka zostają w swoich kolorach." else "Wyświetlacz świeci barwą z tapety telefonu.",
+        s.systemColors, { v -> ui.change { it.copy(systemColors = v) } },
+    )
+    if (Deck.modern) Text("Jasny albo ciemny, tak jak ustawiony jest telefon.", Modifier.padding(top = 8.dp), color = Deck.Dim, style = Type.Small)
+}
+
+@Composable
+private fun GestureSettings() {
+    val ui = LocalUi.current
+    val graph = ui.graph
+    val s by graph.settings.flow.collectAsStateWithLifecycle(Settings())
+    var swiping by remember { mutableStateOf<String?>(null) }
+    LinkRow("Nagranie w lewo", s.swipeLeft.label) { swiping = "left" }
+    LinkRow("Nagranie w prawo", s.swipeRight.label) { swiping = "right" }
+    Text(
+        "Na liście kaset w lewo usuwa, a w prawo przekłada do innego pudełka. Przeciągnięcie po fali przewija, a po ${if (Deck.modern) "liczniku" else "kasecie"} zmienia nagranie.",
+        color = Deck.Dim, style = Type.Small,
+    )
+    swiping?.let { side ->
+        MenuSheet(
+            if (side == "left") "W lewo" else "W prawo",
+            Swipe.entries.map { w -> MenuItem(w.label) { ui.change { if (side == "left") it.copy(swipeLeft = w) else it.copy(swipeRight = w) } } },
+        ) { swiping = null }
+    }
+}
+
+@Composable
+private fun RecordingSettings() {
+    val ui = LocalUi.current
+    val graph = ui.graph
+    val s by graph.settings.flow.collectAsStateWithLifecycle(Settings())
+    Segmented(Quality.entries.map { it to it.label }, s.quality, { v -> ui.change { it.copy(quality = v) } })
+    Text("Opus ${s.quality.bitrate / 1000} kb/s, ${s.quality.hint}", Modifier.padding(top = 6.dp), color = Deck.Dim, style = Type.Small)
+    SwitchRow("Pomijaj ciszę", "Taśma staje, gdy nikt nie mówi", s.skipSilence, { v -> ui.change { it.copy(skipSilence = v) } })
+    SwitchRow("Data w nazwie nagrania", "Na przykład: Wykład 3, 16 grudnia", s.autoName, { v -> ui.change { it.copy(autoName = v) } })
+    LinkRow("Stałe terminy", "Zajęcia, wykłady, spotkania") { ui.open(SlotsKey) }
+}
+
+@Composable
+private fun SpeechSettings() {
+    val ui = LocalUi.current
+    val graph = ui.graph
+    val context = LocalContext.current
+    val s by graph.settings.flow.collectAsStateWithLifecycle(Settings())
+    val models by graph.models.states.collectAsStateWithLifecycle()
+    var download by remember { mutableStateOf<ModelSpec?>(null) }
+    var remove by remember { mutableStateOf<ModelSpec?>(null) }
+    Text("Wszystko liczy się na miejscu. Internet jest potrzebny tylko do pobrania.", color = Deck.Dim, style = Type.Small)
+    Spacer(Modifier.height(8.dp))
+    ModelSpec.entries.forEach { spec ->
+        ModelRow(
+            spec, models[spec] ?: ModelState.Missing,
+            {
+                val metered = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
+                if (metered) download = spec else DownloadWorker.start(context, spec, wifiOnly = true)
+            },
+            { DownloadWorker.cancel(context, spec) }) { remove = spec }
+    }
+    if (s.llmReport.isNotEmpty() || models[ModelSpec.SUMMARY] == ModelState.Ready) {
+        Text("Streszczenia licz na", Modifier.padding(top = 10.dp, bottom = 6.dp), color = Deck.Ink, style = Type.Strong)
+        Segmented(
+            listOf(LlmBackend.AUTO to "Sam wybierz", LlmBackend.GPU to "GPU", LlmBackend.CPU to "Procesor"),
+            s.llmBackend, { v -> ui.change { it.copy(llmBackend = v, llmReport = if (v == LlmBackend.AUTO) "" else it.llmReport) } },
+        )
+        Text(
+            s.llmReport.ifEmpty { "Przy pierwszym streszczeniu telefon porówna GPU z procesorem i wybierze szybszy, który nie myli liczb." },
+            Modifier.padding(top = 6.dp), color = Deck.Dim, style = Type.Small,
+        )
+    }
+
+    Section("Moc transkrypcji")
+    Segmented(Power.entries.map { it to it.label }, s.power, { v -> ui.change { it.copy(power = v) } })
+    Text(
+        s.power.hint + if (s.measuredSpeed > 0) ". Godzina nagrania zajmuje teraz ${estimate(3_600_000, s.measuredSpeed)}" else "",
+        Modifier.padding(top = 6.dp), color = Deck.Dim, style = Type.Small,
+    )
+    LinkRow("Godziny pracy i kolejka", if (s.planEnabled) "Plan włączony" else "Tylko ręcznie") { ui.open(PlanKey) }
+    download?.let { spec ->
+        Sheet("Pobrać przez dane komórkowe?", { download = null }) {
+            Text("Model waży ${size(spec.totalBytes)}. Możesz też poczekać na Wi-Fi, pobieranie ruszy wtedy samo.", color = Deck.Dim, style = Type.Body)
+            Spacer(Modifier.height(16.dp))
+            FlatButton("Poczekaj na Wi-Fi", { DownloadWorker.start(context, spec, wifiOnly = true); download = null }, Modifier.fillMaxWidth(), filled = true)
+            Spacer(Modifier.height(8.dp))
+            FlatButton("Pobierz teraz", { DownloadWorker.start(context, spec, wifiOnly = false); download = null }, Modifier.fillMaxWidth())
+        }
+    }
+    remove?.let { spec ->
+        ConfirmDialog("Usunąć model?", "Zwolni ${size(spec.totalBytes)}. Gotowe teksty zostaną, model można pobrać ponownie.", "Usuń", { remove = null }) { graph.models.delete(spec) }
+    }
+}
+
+@SuppressLint("BatteryLife") // Aplikacja instalowana poza sklepem, praca w oknie nocnym to jej główna funkcja.
+@Composable
+private fun PhoneSettings() {
+    val context = LocalContext.current
+    val exempt = rememberExempt()
+    Text(
+        "Realme UI potrafi uśpić aplikację w nocy. Zdejmij oszczędzanie baterii, a w informacjach o aplikacji zezwól na autostart i działanie w tle.",
+        color = Deck.Dim, style = Type.Small,
+    )
+    Spacer(Modifier.height(10.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlatButton(
+            if (exempt) "Oszczędzanie zdjęte" else "Zdejmij oszczędzanie",
+            { context.startActivity(Intent(ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))) },
+            Modifier.weight(1f), filled = !exempt, enabled = !exempt,
+        )
+        FlatButton(
+            "Informacje o aplikacji",
+            { context.startActivity(Intent(ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) },
+            Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun BackupSettings() {
+    val ui = LocalUi.current
+    val graph = ui.graph
+    val context = LocalContext.current
+    val trash by graph.library.dao.trash().collectAsStateWithLifecycle(emptyList())
+    var showTrash by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf<String?>(null) }
 
     fun backupJob(label: String, block: suspend () -> String) {
         busy = label
@@ -113,116 +319,12 @@ fun SettingsScreen() {
         if (uri != null) backupJob("Wczytuję kopię") { "Wczytano: ${recordings(graph.backup.import(app, uri))}" }
     }
 
-    Screen {
-        TopBar("Ustawienia", { ui.back() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 24.dp)) {
-            Section("Wygląd")
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Style.entries.forEach { style ->
-                    StyleCard(style, s.style == style, Modifier.weight(1f)) { change { it.copy(style = style) } }
-                }
-            }
-            if (Deck.modern) Text("Jasny albo ciemny, tak jak ustawiony jest telefon.", Modifier.padding(top = 8.dp), color = Deck.Dim, style = Type.Small)
-
-            Section("Gesty na nagraniu")
-            LinkRow("Przeciągnięcie w lewo", s.swipeLeft.label) { swiping = "left" }
-            LinkRow("Przeciągnięcie w prawo", s.swipeRight.label) { swiping = "right" }
-            Text(
-                "Na liście kaset w lewo usuwa, a w prawo przekłada do innego pudełka. Przeciągnięcie po fali przewija, a po ${if (Deck.modern) "liczniku" else "kasecie"} zmienia nagranie.",
-                color = Deck.Dim, style = Type.Small,
-            )
-
-            Section("Modele w telefonie")
-            Text("Wszystko liczy się na miejscu. Internet jest potrzebny tylko do pobrania.", color = Deck.Dim, style = Type.Small)
-            Spacer(Modifier.height(8.dp))
-            ModelSpec.entries.forEach { spec ->
-                ModelRow(
-                    spec, models[spec] ?: ModelState.Missing,
-                    {
-                        val metered = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
-                        if (metered) download = spec else DownloadWorker.start(context, spec, wifiOnly = true)
-                    },
-                    { DownloadWorker.cancel(context, spec) }) { remove = spec }
-            }
-            if (s.llmReport.isNotEmpty() || models[ModelSpec.SUMMARY] == ModelState.Ready) {
-                Text("Streszczenia licz na", Modifier.padding(top = 10.dp, bottom = 6.dp), color = Deck.Ink, style = Type.Strong)
-                Segmented(
-                    listOf(LlmBackend.AUTO to "Sam wybierz", LlmBackend.GPU to "GPU", LlmBackend.CPU to "Procesor"),
-                    s.llmBackend, { v -> change { it.copy(llmBackend = v, llmReport = if (v == LlmBackend.AUTO) "" else it.llmReport) } },
-                )
-                Text(
-                    s.llmReport.ifEmpty { "Przy pierwszym streszczeniu telefon porówna GPU z procesorem i wybierze szybszy, który nie myli liczb." },
-                    Modifier.padding(top = 6.dp), color = Deck.Dim, style = Type.Small,
-                )
-            }
-
-            Section("Moc transkrypcji")
-            Segmented(Power.entries.map { it to it.label }, s.power, { v -> change { it.copy(power = v) } })
-            Text(
-                s.power.hint + if (s.measuredSpeed > 0) ". Godzina nagrania zajmuje teraz ${estimate(3_600_000, s.measuredSpeed)}" else "",
-                Modifier.padding(top = 6.dp), color = Deck.Dim, style = Type.Small,
-            )
-            LinkRow("Godziny pracy i kolejka", if (s.planEnabled) "Plan włączony" else "Tylko ręcznie") { ui.open(PlanKey) }
-
-            Section("Nagrywanie")
-            Segmented(Quality.entries.map { it to it.label }, s.quality, { v -> change { it.copy(quality = v) } })
-            Text("Opus ${s.quality.bitrate / 1000} kb/s, ${s.quality.hint}", Modifier.padding(top = 6.dp), color = Deck.Dim, style = Type.Small)
-            SwitchRow("Pomijaj ciszę", "Taśma staje, gdy nikt nie mówi", s.skipSilence, { v -> change { it.copy(skipSilence = v) } })
-            SwitchRow("Data w nazwie nagrania", "Na przykład: Wykład 3, 16 grudnia", s.autoName, { v -> change { it.copy(autoName = v) } })
-            LinkRow("Stałe terminy", "Zajęcia, wykłady, spotkania") { ui.open(SlotsKey) }
-
-            Section("Praca w tle na Realme")
-            Text(
-                "Realme UI potrafi uśpić aplikację w nocy. Zdejmij oszczędzanie baterii, a w informacjach o aplikacji zezwól na autostart i działanie w tle.",
-                color = Deck.Dim, style = Type.Small,
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlatButton(
-                    if (exempt) "Oszczędzanie zdjęte" else "Zdejmij oszczędzanie",
-                    { context.startActivity(Intent(ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))) },
-                    Modifier.weight(1f), filled = !exempt, enabled = !exempt,
-                )
-                FlatButton(
-                    "Informacje o aplikacji",
-                    { context.startActivity(Intent(ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) },
-                    Modifier.weight(1f),
-                )
-            }
-
-            Section("Kopia i kosz")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlatButton("Zapisz kopię", { export.launch("dyktafon-${LocalDate.now()}.zip") }, Modifier.weight(1f), enabled = busy == null)
-                FlatButton("Wczytaj kopię", { import.launch(arrayOf("application/zip", "application/octet-stream")) }, Modifier.weight(1f), enabled = busy == null)
-            }
-            Text(busy ?: "Wczytuje też eksport z oryginalnego Diktafonu.", Modifier.padding(top = 6.dp), color = if (busy != null) Deck.Vfd else Deck.Dim, style = Type.Small)
-            LinkRow("Kosz", if (trash.isEmpty()) "Pusty" else "${recordings(trash.size)}, znikną po 30 dniach") { showTrash = true }
-
-            Text(
-                "Wersja ${BuildConfig.VERSION_NAME}. Transkrypcja: Parakeet TDT 0.6b v3 (NVIDIA, CC BY 4.0) i sherpa-onnx. Streszczenia: Gemma 4 E2B (Google, Apache 2.0). Pomysł: Diktafon, Jaromír Janisch (MIT).",
-                Modifier.padding(top = 24.dp), color = Deck.Dim, style = Type.Small,
-            )
-        }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlatButton("Zapisz kopię", { export.launch("dyktafon-${LocalDate.now()}.zip") }, Modifier.weight(1f), enabled = busy == null)
+        FlatButton("Wczytaj kopię", { import.launch(arrayOf("application/zip", "application/octet-stream")) }, Modifier.weight(1f), enabled = busy == null)
     }
-
-    swiping?.let { side ->
-        MenuSheet(
-            if (side == "left") "W lewo" else "W prawo",
-            Swipe.entries.map { w -> MenuItem(w.label) { change { if (side == "left") it.copy(swipeLeft = w) else it.copy(swipeRight = w) } } },
-        ) { swiping = null }
-    }
-    download?.let { spec ->
-        Sheet("Pobrać przez dane komórkowe?", { download = null }) {
-            Text("Model waży ${size(spec.totalBytes)}. Możesz też poczekać na Wi-Fi, pobieranie ruszy wtedy samo.", color = Deck.Dim, style = Type.Body)
-            Spacer(Modifier.height(16.dp))
-            FlatButton("Poczekaj na Wi-Fi", { DownloadWorker.start(context, spec, wifiOnly = true); download = null }, Modifier.fillMaxWidth(), filled = true)
-            Spacer(Modifier.height(8.dp))
-            FlatButton("Pobierz teraz", { DownloadWorker.start(context, spec, wifiOnly = false); download = null }, Modifier.fillMaxWidth())
-        }
-    }
-    remove?.let { spec ->
-        ConfirmDialog("Usunąć model?", "Zwolni ${size(spec.totalBytes)}. Gotowe teksty zostaną, model można pobrać ponownie.", "Usuń", { remove = null }) { graph.models.delete(spec) }
-    }
+    Text(busy ?: "Wczytuje też eksport z oryginalnego Diktafonu.", Modifier.padding(top = 6.dp), color = if (busy != null) Deck.Vfd else Deck.Dim, style = Type.Small)
+    LinkRow("Kosz", if (trash.isEmpty()) "Pusty" else "${recordings(trash.size)}, znikną po 30 dniach") { showTrash = true }
     if (showTrash) Sheet("Kosz", { showTrash = false }) {
         if (trash.isEmpty()) Text("Kosz jest pusty.", color = Deck.Dim, style = Type.Body)
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -248,12 +350,25 @@ fun SettingsScreen() {
     }
 }
 
+@Composable
+private fun AboutSettings() {
+    val ui = LocalUi.current
+    val graph = ui.graph
+    val s by graph.settings.flow.collectAsStateWithLifecycle(Settings())
+    UpdateSettings(s.checkUpdates) { v -> ui.change { it.copy(checkUpdates = v) } }
+
+    Text(
+        "Transkrypcja: Parakeet TDT 0.6b v3 (NVIDIA, CC BY 4.0) i sherpa-onnx. Streszczenia: Gemma 4 E2B (Google, Apache 2.0). Pomysł: Diktafon, Jaromír Janisch (MIT).",
+        Modifier.padding(top = 24.dp), color = Deck.Dim, style = Type.Small,
+    )
+}
+
 /** Miniatura rysowana barwami danego stylu, więc pokazuje to, co się wybiera. */
 @Composable
-private fun StyleCard(style: Style, on: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
+private fun StyleCard(style: Style, on: Boolean, system: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
     modifier.selectable(on, role = Role.RadioButton, onClick = onClick), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
 ) {
-    val p = paletteOf(style, isSystemInDarkTheme())
+    val p = rememberPalette(style, system)
     val corner = if (style == Style.MODERN) 26.dp else 8.dp
     Canvas(
         Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(corner)).background(p.ground)
@@ -273,7 +388,7 @@ private fun StyleCard(style: Style, on: Boolean, modifier: Modifier, onClick: ()
                 drawRoundRect(p.paper, Offset(9 * u, (31 + i * 12) * u), Size(82 * u, 9 * u), r)
                 drawRect(p.labels[i * 3], Offset(9 * u, (31 + i * 12) * u), Size(12 * u, 9 * u))
             }
-            repeat(4) { i -> drawRoundRect(if (i == 3) p.rec else Color(0xFFD5D8DA), Offset((9 + i * 21) * u, size.height - 16 * u), Size(19 * u, 13 * u), r) }
+            repeat(4) { i -> drawRoundRect(if (i == 3) p.rec else Color(0xFFCFC8BA), Offset((9 + i * 21) * u, size.height - 16 * u), Size(19 * u, 13 * u), r) }
         }
     }
     Text(style.label, color = if (on) Deck.Vfd else Deck.Ink, style = Type.Strong)

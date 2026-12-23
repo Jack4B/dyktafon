@@ -37,7 +37,8 @@ import pl.jack4b.dyktafon.data.JobType
 import pl.jack4b.dyktafon.data.QueueItem
 import pl.jack4b.dyktafon.data.Settings
 import pl.jack4b.dyktafon.ui.LocalUi
-import pl.jack4b.dyktafon.ui.SettingsKey
+import pl.jack4b.dyktafon.ui.SettingsGroup
+import pl.jack4b.dyktafon.ui.SettingsGroupKey
 import pl.jack4b.dyktafon.ui.clock
 import pl.jack4b.dyktafon.ui.deck.Digits
 import pl.jack4b.dyktafon.ui.deck.FlatButton
@@ -107,7 +108,7 @@ fun PlanScreen() {
                         Arrangement.spacedBy(10.dp),
                     ) {
                         Text("Do transkrypcji potrzebny jest model mowy (672 MB). Pobierasz go raz, potem działa bez internetu.", color = Deck.Ink, style = Type.Small)
-                        FlatButton("Przejdź do pobierania", { ui.open(SettingsKey) }, Modifier.fillMaxWidth(), filled = true)
+                        FlatButton("Przejdź do pobierania", { ui.open(SettingsGroupKey(SettingsGroup.SPEECH)) }, Modifier.fillMaxWidth(), filled = true)
                     }
                 }
             }
@@ -143,7 +144,7 @@ fun PlanScreen() {
         if (queue.any { it.job.state == JobState.FAILED || it.job.mode == JobMode.WINDOW }) {
             KeyBar {
                 PianoKey("Uruchom całą kolejkę teraz", {
-                    if (models.values.none { it == ModelState.Ready }) ui.say("Najpierw pobierz model mowy", "Pobierz") { ui.open(SettingsKey) }
+                    if (models.values.none { it == ModelState.Ready }) ui.say("Najpierw pobierz model mowy", "Pobierz") { ui.open(SettingsGroupKey(SettingsGroup.SPEECH)) }
                     else ui.launch { graph.processing.runAllNow() }
                 }, icon = Icons.Play, text = "Uruchom teraz", look = KeyLook.MAIN)
             }

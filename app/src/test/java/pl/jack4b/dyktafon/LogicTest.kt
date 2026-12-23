@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import pl.jack4b.dyktafon.work.isNewer
 import pl.jack4b.dyktafon.ai.AudioWindow
 import pl.jack4b.dyktafon.ai.SpeechChunk
 import pl.jack4b.dyktafon.ai.SummaryText
@@ -278,5 +279,12 @@ class LogicTest {
         assertNull(excerpt("abc", "z"))
         assertArrayEquals(byteArrayOf(), PeakCollector().result())
         assertEquals(0, abs(0))
+    }
+
+    @Test fun `numery wersji porownuje liczbami`() {
+        assertTrue(isNewer("2.10.0", "2.9.3"))
+        assertTrue(isNewer("2.2.1", "2.2"))
+        assertFalse(isNewer("2.2.0", "2.2"))
+        assertFalse(isNewer("2.1.9", "2.2.0"))
     }
 }

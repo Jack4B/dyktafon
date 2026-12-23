@@ -15,8 +15,9 @@ android {
         applicationId = "pl.jack4b.dyktafon"
         minSdk = 31
         targetSdk = 37
-        versionCode = (System.getenv("VERSION_CODE") ?: "20100").toInt()
-        versionName = "2.1.0"
+        // Numer rośnie razem z nazwą, a tag wydania to "v" + nazwa.
+        versionName = "2.2.0"
+        versionCode = versionName!!.split(".").fold(0) { n, part -> n * 100 + part.toInt() }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Realme GT 7T to wyłącznie 64-bitowy ARM. Jedno ABI = APK mniejszy kilka razy.
         ndk { abiFilters += (project.findProperty("abi") as String? ?: "arm64-v8a") }

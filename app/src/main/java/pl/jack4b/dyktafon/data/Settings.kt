@@ -40,6 +40,8 @@ enum class Swipe(val label: String) {
 
 data class Settings(
     val style: Style = Style.HIFI,
+    /** Barwy z tapety telefonu zamiast własnych. */
+    val systemColors: Boolean = false,
     val swipeLeft: Swipe = Swipe.DELETE,
     val swipeRight: Swipe = Swipe.MOVE,
     /** false = nic nie rusza samo, transkrypcje tylko na żądanie. */
@@ -61,6 +63,9 @@ data class Settings(
     /** Ustawione na czas próby GPU. Gdy zostanie po starcie, próba zabiła proces. */
     val gpuProbeRunning: Boolean = false,
     val llmReport: String = "",
+    /** Zapytanie o nową wersję po otwarciu aplikacji. Pobieranie zawsze wymaga dotknięcia. */
+    val checkUpdates: Boolean = true,
+    val skippedVersion: String = "",
 ) {
     val window get() = Window(windowStart, windowEnd)
 }
@@ -78,6 +83,7 @@ class SettingsStore(context: Context) {
         store.edit { p ->
             val s = change(read(p))
             p[STYLE] = s.style.name
+            p[SYSTEM_COLORS] = s.systemColors
             p[SWIPE_LEFT] = s.swipeLeft.name
             p[SWIPE_RIGHT] = s.swipeRight.name
             p[PLAN] = s.planEnabled
@@ -96,6 +102,8 @@ class SettingsStore(context: Context) {
             p[BACKEND] = s.llmBackend.name
             p[PROBE] = s.gpuProbeRunning
             p[REPORT] = s.llmReport
+            p[UPDATES] = s.checkUpdates
+            p[SKIPPED] = s.skippedVersion
         }
     }
 
@@ -103,6 +111,7 @@ class SettingsStore(context: Context) {
         val d = Settings()
         return Settings(
             style = enumOr(p[STYLE], d.style),
+            systemColors = p[SYSTEM_COLORS] ?: d.systemColors,
             swipeLeft = enumOr(p[SWIPE_LEFT], d.swipeLeft),
             swipeRight = enumOr(p[SWIPE_RIGHT], d.swipeRight),
             planEnabled = p[PLAN] ?: d.planEnabled,
@@ -121,6 +130,8 @@ class SettingsStore(context: Context) {
             llmBackend = enumOr(p[BACKEND], d.llmBackend),
             gpuProbeRunning = p[PROBE] ?: d.gpuProbeRunning,
             llmReport = p[REPORT] ?: d.llmReport,
+            checkUpdates = p[UPDATES] ?: d.checkUpdates,
+            skippedVersion = p[SKIPPED] ?: d.skippedVersion,
         )
     }
 
@@ -129,6 +140,7 @@ class SettingsStore(context: Context) {
 
     private companion object {
         val STYLE = stringPreferencesKey("style")
+        val SYSTEM_COLORS = booleanPreferencesKey("systemColors")
         val SWIPE_LEFT = stringPreferencesKey("swipeLeft")
         val SWIPE_RIGHT = stringPreferencesKey("swipeRight")
         val PLAN = booleanPreferencesKey("plan")
@@ -147,5 +159,7 @@ class SettingsStore(context: Context) {
         val BACKEND = stringPreferencesKey("llmBackend")
         val PROBE = booleanPreferencesKey("gpuProbeRunning")
         val REPORT = stringPreferencesKey("llmReport")
+        val UPDATES = booleanPreferencesKey("checkUpdates")
+        val SKIPPED = stringPreferencesKey("skippedVersion")
     }
 }

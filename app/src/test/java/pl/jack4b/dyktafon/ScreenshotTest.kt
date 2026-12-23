@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -63,8 +64,13 @@ import pl.jack4b.dyktafon.ui.CassetteKey
 import pl.jack4b.dyktafon.ui.LibraryKey
 import pl.jack4b.dyktafon.ui.PlanKey
 import pl.jack4b.dyktafon.ui.SearchKey
+import pl.jack4b.dyktafon.ui.SettingsGroup
+import pl.jack4b.dyktafon.ui.SettingsGroupKey
 import pl.jack4b.dyktafon.ui.SettingsKey
 import pl.jack4b.dyktafon.ui.SlotsKey
+import pl.jack4b.dyktafon.work.Release
+import pl.jack4b.dyktafon.work.UpdateState
+import pl.jack4b.dyktafon.work.Updater
 
 /** Prawdziwe ekrany na prawdziwej bazie, w rozmiarze Realme GT 7T. Obrazy lądują w build/outputs/roborazzi. */
 @OptIn(ExperimentalRoborazziApi::class)
@@ -151,7 +157,7 @@ open class ScreenshotTest {
     }
 
     @Before fun reset(): Unit = runBlocking {
-        ApplicationProvider.getApplicationContext<DyktafonApp>().graph.settings.update { Settings(style = style) }
+        ApplicationProvider.getApplicationContext<DyktafonApp>().graph.settings.update { Settings(style = style, checkUpdates = false) }
     }
 
     @Before fun time() = java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Warsaw"))
@@ -225,6 +231,51 @@ open class ScreenshotTest {
 
     @Test fun ustawienia() { seed(models = false); show(SettingsKey); shot("13-ustawienia") }
 
+    @Test fun grupyUstawien() {
+        seed(models = false)
+        show(SettingsKey)
+        shot("tmp")
+        SettingsGroup.entries.forEach { group ->
+            rule.onNodeWithText(group.title).performScrollTo().performClick()
+            shot("30-${group.name.lowercase()}")
+            rule.onNodeWithContentDescription("Wstecz").performClick()
+            rule.waitForIdle()
+        }
+        rule.onNodeWithText("Ustawienia").assertIsDisplayed()
+    }
+
+    @Test fun koloryZTapety() {
+        seed()
+        show(SettingsGroupKey(SettingsGroup.LOOK))
+        shot("tmp")
+        rule.onNodeWithText("Kolory systemowe").performClick()
+        rule.waitUntil(5000) { runBlocking { graph.settings.flow.first() }.systemColors }
+        shot("31-kolory-systemowe")
+        rule.onNodeWithContentDescription("Wstecz").performClick()
+        shot("32-kolory-biblioteka")
+    }
+
+    @Test fun aktualizacja() {
+        seed()
+        // Zajęte sprawdzanie blokuje prawdziwe zapytanie do sieci.
+        val release = Release("2.3.0", "- Widżet z przyciskiem nagrywania.\n- Szybsze wyszukiwanie w tekstach.", "", 27_600_000, "")
+        force(graph.updater, Updater::class.java, UpdateState(release, checking = true))
+        show()
+        shot("17-nowa-wersja")
+        rule.onNodeWithText("Nowa wersja 2.3.0").performClick()
+        shot("18-aktualizacja")
+        force(graph.updater, Updater::class.java, UpdateState(release, progress = 0.4f))
+        rule.onNodeWithText("Anuluj pobieranie, 40%").assertIsDisplayed()
+        force(graph.updater, Updater::class.java, UpdateState(release, checking = true))
+        rule.waitForIdle()
+        rule.onNodeWithText("Pomiń tę wersję").performClick()
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Nowa wersja 2.3.0").fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithContentDescription("Ustawienia").performClick()
+        shot("tmp")
+        rule.onNodeWithText("Aktualizacje").performScrollTo().performClick()
+        shot("19-ustawienia-wersja")
+    }
+
     @Test fun nowePudelko() { seed(); show(); shot("tmp"); rule.onNodeWithText("Nowe pudełko").performClick(); shot("14-nowe-pudelko") }
 
     private fun row(title: String): SemanticsNodeInteraction {
@@ -290,7 +341,7 @@ open class ScreenshotTest {
 
     @Test fun zmianaStylu() {
         seed()
-        show(SettingsKey)
+        show(SettingsGroupKey(SettingsGroup.LOOK))
         shot("tmp")
         val other = Style.entries.first { it != style }
         rule.onNodeWithText(other.label).performClick()
