@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import pl.jack4b.dyktafon.ai.AudioWindow
 import pl.jack4b.dyktafon.ai.SpeechChunk
 import pl.jack4b.dyktafon.ai.SummaryText
 import pl.jack4b.dyktafon.ai.Summarizer
@@ -206,16 +207,24 @@ class LogicTest {
         assertTrue(out.size > 2 && out.dropLast(1).all { it.text.endsWith(".") })
     }
 
-    @Test fun `porcja mowy zachowuje polozenie w czasie`() {
+    @Test fun `porcja mowy laczy bliskie wypowiedzi`() {
         val c = SpeechChunk()
         assertTrue(c.accepts(1000, 500))
-        c.add(1000, FloatArray(500) { 1f })
-        c.add(2000, FloatArray(10) { 2f })
-        val s = c.samples()
-        assertEquals(1010, s.size)
-        assertEquals(listOf(1f, 0f, 2f), listOf(s[499], s[700], s[1000]))
+        c.add(1000, 500)
+        c.add(2000, 10)
+        assertEquals(1000 to 2010, c.start to c.end)
         assertFalse("za długa przerwa", c.accepts(2010 + 32_001, 10))
         assertFalse("za długa całość", c.accepts(2100, 24 * 16_000))
+        c.clear()
+        assertTrue(c.accepts(1_000_000, 1))
+    }
+
+    @Test fun `okno dzwieku zawija sie bez przesuniecia`() {
+        val w = AudioWindow(100)
+        repeat(25) { k -> w.add(FloatArray(10) { (k * 10 + it).toFloat() }) }
+        assertEquals((180..229).map { it.toFloat() }, w.copy(180, 230).toList())
+        assertEquals("poza buforem tylko to, co jest", 100, w.copy(0, 999).size)
+        assertEquals(150f, w.copy(0, 999)[0])
     }
 
     @Test fun `poprawka tekstu nie rusza czasow reszty`() {

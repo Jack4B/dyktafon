@@ -57,13 +57,17 @@ class Transcriber(context: Context, models: ModelStore, threads: Int) : Closeabl
      */
     suspend fun transcribe(file: File, startMs: Long, onChunk: suspend (List<Word>, Long) -> Unit) {
         vad.reset()
+        val audio = AudioWindow(60 * RATE)
         val chunk = SpeechChunk()
+        var usedTo = 0
 
-        suspend fun emit() {
+        // Model dostaje oryginalny dźwięk z marginesem: doklejana cisza i ostre cięcia gubiły początki słów.
+        suspend fun emit(next: Int) {
             if (chunk.isEmpty) return
-            val from = startMs + chunk.start * 1000L / RATE
-            val to = startMs + chunk.end * 1000L / RATE
-            onChunk(recognize(chunk.samples(), from, to), to)
+            val from = maxOf(chunk.start - PAD, usedTo)
+            val to = minOf(chunk.end + PAD, (chunk.end + next) / 2, audio.end).coerceAtLeast(chunk.end)
+            onChunk(recognize(audio.copy(from, to), startMs + from * 1000L / RATE, startMs + to * 1000L / RATE), startMs + to * 1000L / RATE)
+            usedTo = to
             chunk.clear()
         }
 
@@ -71,8 +75,8 @@ class Transcriber(context: Context, models: ModelStore, threads: Int) : Closeabl
             while (!vad.empty()) {
                 val s = vad.front()
                 vad.pop()
-                if (!chunk.accepts(s.start, s.samples.size)) emit()
-                chunk.add(s.start, s.samples)
+                if (!chunk.accepts(s.start, s.samples.size)) emit(next = s.start)
+                chunk.add(s.start, s.samples.size)
             }
         }
 
@@ -81,7 +85,9 @@ class Transcriber(context: Context, models: ModelStore, threads: Int) : Closeabl
             pending += pcm
             var i = 0
             while (i + WINDOW <= pending.size) {
-                vad.acceptWaveform(pending.copyOfRange(i, i + WINDOW))
+                val window = pending.copyOfRange(i, i + WINDOW)
+                audio.add(window)
+                vad.acceptWaveform(window)
                 i += WINDOW
                 collect()
             }
@@ -89,7 +95,7 @@ class Transcriber(context: Context, models: ModelStore, threads: Int) : Closeabl
         }
         vad.flush()
         collect()
-        emit()
+        emit(next = Int.MAX_VALUE / 2)
     }
 
     private fun recognize(samples: FloatArray, fromMs: Long, toMs: Long): List<Word> {
@@ -112,30 +118,44 @@ class Transcriber(context: Context, models: ModelStore, threads: Int) : Closeabl
     private companion object {
         const val RATE = 16_000
         const val WINDOW = 512
+        const val PAD = 300 * RATE / 1000
     }
 }
 
-/** Łączy sąsiednie wypowiedzi w dłuższą porcję: model rozumie więcej kontekstu, a czasy się zgadzają. */
+/** Łączy sąsiednie wypowiedzi w dłuższą porcję, bo model lepiej rozumie słowa z kontekstem. */
 internal class SpeechChunk(private val maxSamples: Int = 24 * 16_000, private val maxGap: Int = 2 * 16_000) {
     var start = 0
         private set
-    private var parts = ArrayList<Pair<Int, FloatArray>>()
-
-    val isEmpty get() = parts.isEmpty()
-    val end get() = parts.lastOrNull()?.let { it.first + it.second.size } ?: 0
+    var end = 0
+        private set
+    var isEmpty = true
+        private set
 
     fun accepts(at: Int, size: Int) = isEmpty || (at - end <= maxGap && at + size - start <= maxSamples)
 
-    fun add(at: Int, samples: FloatArray) {
+    fun add(at: Int, size: Int) {
         if (isEmpty) start = at
-        parts += at to samples
+        isEmpty = false
+        end = at + size
     }
 
-    fun samples(): FloatArray {
-        val out = FloatArray(end - start)
-        for ((at, s) in parts) s.copyInto(out, at - start)
-        return out
+    fun clear() {
+        isEmpty = true
+    }
+}
+
+/** Ostatnie sekundy dźwięku w buforze kołowym, adresowane numerem próbki od początku. */
+internal class AudioWindow(private val capacity: Int) {
+    private val ring = FloatArray(capacity)
+    var end = 0
+        private set
+
+    fun add(samples: FloatArray) {
+        for (s in samples) ring[end++ % capacity] = s
     }
 
-    fun clear() = parts.clear()
+    fun copy(from: Int, to: Int): FloatArray {
+        val first = maxOf(from, end - capacity, 0)
+        return FloatArray((minOf(to, end) - first).coerceAtLeast(0)) { ring[(first + it) % capacity] }
+    }
 }
