@@ -5,6 +5,8 @@ on:
     branches: ["**"]
     tags: ["v*"]
   pull_request:
+  # Ręczna publikacja: Actions, Android, Run workflow.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -48,11 +50,15 @@ jobs:
           name: ekrany
           path: app/build/outputs/roborazzi
       - name: Wydanie
-        # Bez klucza wydaniowego paczka nie zainstaluje się na istniejącej aplikacji.
-        if: startsWith(github.ref, 'refs/tags/v') && env.KEYSTORE_FILE != ''
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          grep -q "versionName = \"${GITHUB_REF_NAME#v}\"" app/build.gradle.kts || { echo "Tag nie zgadza się z versionName"; exit 1; }
-          awk -v h="## ${GITHUB_REF_NAME#v}" '$0==h{p=1;next} /^## /{p=0} p' ZMIANY.md > notes.md
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" dyktafon.apk --title "Dyktafon ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          # Bez klucza wydaniowego paczka nie zainstaluje się na istniejącej aplikacji.
+          [ -n "$KEYSTORE_FILE" ] || { echo "::error::Brak sekretu KEYSTORE_BASE64"; exit 1; }
+          version=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          tag="v$version"
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "$tag" ] || { echo "::error::Tag nie zgadza się z versionName"; exit 1; }
+          ! gh release view "$tag" >/dev/null 2>&1 || { echo "::error::Wydanie $tag już istnieje, podnieś versionName"; exit 1; }
+          awk -v h="## $version" '$0==h{p=1;next} /^## /{p=0} p' ZMIANY.md > notes.md
+          gh release create "$tag" dyktafon.apk --target "$GITHUB_SHA" --title "Dyktafon $version" --notes-file notes.md
