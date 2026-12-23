@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dyktafon</string>
+    <string name="record">Nagraj</string>
+    <string name="record_long">Nagraj teraz</string>
+</resources>
