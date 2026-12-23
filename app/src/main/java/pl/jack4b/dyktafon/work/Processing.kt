@@ -136,8 +136,17 @@ class WindowAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = kickAsync(context)
 }
 
+/** Po restarcie, aktualizacji i zmianie czasu budzik trzeba ustawić od nowa. */
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = kickAsync(context)
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action in ACTIONS) kickAsync(context)
+    }
+
+    private companion object {
+        val ACTIONS = setOf(
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED,
+        )
+    }
 }
 
 private fun BroadcastReceiver.kickAsync(context: Context) {

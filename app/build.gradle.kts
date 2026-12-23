@@ -17,6 +17,7 @@ android {
         targetSdk = 37
         versionCode = (System.getenv("VERSION_CODE") ?: "20000").toInt()
         versionName = "2.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Realme GT 7T to wyłącznie 64-bitowy ARM. Jedno ABI = APK mniejszy kilka razy.
         ndk { abiFilters += (project.findProperty("abi") as String? ?: "arm64-v8a") }
     }
@@ -112,5 +113,7 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.compose.ui.test)
     testImplementation(libs.work.testing)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
     debugImplementation(libs.compose.ui.test.manifest)
 }

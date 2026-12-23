@@ -96,9 +96,10 @@ fun App(
 
     // Ekran nagrywania wynika ze stanu nagrywarki, więc zgadza się także po powrocie z powiadomienia.
     val recording by remember { graph.recorder.state.map { it.active }.distinctUntilChanged() }
-        .collectAsStateWithLifecycle(graph.recorder.state.value.active)
+        .collectAsStateWithLifecycle(null)
     LaunchedEffect(recording) {
-        if (recording) {
+        if (recording == null) return@LaunchedEffect
+        if (recording == true) {
             if (RecordKey !in stack) stack.add(RecordKey)
         } else if (RecordKey in stack) {
             stack.remove(RecordKey)

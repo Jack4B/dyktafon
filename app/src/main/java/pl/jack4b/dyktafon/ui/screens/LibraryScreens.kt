@@ -243,7 +243,7 @@ fun BoxScreen(id: Long) {
         Column(Modifier.fillMaxWidth().background(Deck.label(box.color))) {
             // Kolor pudełka wchodzi pod pasek stanu.
             Row(Modifier.fillMaxWidth()) {
-                TopBar("", { ui.back() }, modifier = Modifier.weight(1f)) {
+                TopBar("", { ui.back() }, modifier = Modifier.weight(1f), tint = Deck.onLabel(box.color)) {
                     IconKey(Icons.Search, "Szukaj w pudełku", { ui.open(SearchKey(id)) }, tint = Deck.onLabel(box.color))
                     IconKey(Icons.More, "Więcej", { menu = true }, tint = Deck.onLabel(box.color))
                 }

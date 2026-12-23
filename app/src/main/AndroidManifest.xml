@@ -87,7 +87,7 @@
         </service>
 
         <receiver android:name=".work.WindowAlarmReceiver" android:exported="false" />
-        <receiver android:name=".work.BootReceiver" android:exported="true">
+        <receiver android:name=".work.BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

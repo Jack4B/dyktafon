@@ -1,0 +1,220 @@
+package pl.jack4b.dyktafon
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import java.io.File
+import java.io.RandomAccessFile
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import pl.jack4b.dyktafon.ai.ModelSpec
+import pl.jack4b.dyktafon.ai.SummaryText
+import pl.jack4b.dyktafon.ai.paragraphs
+import pl.jack4b.dyktafon.audio.PlayerState
+import pl.jack4b.dyktafon.audio.Recorder
+import pl.jack4b.dyktafon.audio.RecorderState
+import pl.jack4b.dyktafon.audio.TapePlayer
+import pl.jack4b.dyktafon.data.Job
+import pl.jack4b.dyktafon.data.JobMode
+import pl.jack4b.dyktafon.data.JobState
+import pl.jack4b.dyktafon.data.JobType
+import pl.jack4b.dyktafon.data.Memo
+import pl.jack4b.dyktafon.data.RecordTarget
+import pl.jack4b.dyktafon.data.Slot
+import pl.jack4b.dyktafon.data.Transcript
+import pl.jack4b.dyktafon.data.Word
+import pl.jack4b.dyktafon.ui.App
+import pl.jack4b.dyktafon.ui.BoxKey
+import pl.jack4b.dyktafon.ui.CassetteKey
+import pl.jack4b.dyktafon.ui.LibraryKey
+import pl.jack4b.dyktafon.ui.PlanKey
+import pl.jack4b.dyktafon.ui.SearchKey
+import pl.jack4b.dyktafon.ui.SettingsKey
+import pl.jack4b.dyktafon.ui.SlotsKey
+
+/** Prawdziwe ekrany na prawdziwej bazie, w rozmiarze Realme GT 7T. Obrazy lądują w build/outputs/roborazzi. */
+@OptIn(ExperimentalRoborazziApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = DyktafonApp::class, qualifiers = "w412dp-h901dp-xhdpi")
+class ScreenshotTest {
+    @get:Rule val rule = createComposeRule()
+    private lateinit var graph: Graph
+    private var biology = 0L
+    private var cells = 0L
+
+    private val speech = "Dzisiaj zajmiemy się oddychaniem komórkowym. Glukoza trafia najpierw do cytoplazmy i tam zachodzi glikoliza, " +
+        "czyli rozpad na dwa pirogroniany. Zysk netto to dwa ATP i to jest pytanie, które regularnie wraca na egzaminie. " +
+        "Potem pirogronian wchodzi do mitochondrium. Na wewnętrznej błonie działa łańcuch oddechowy i dopiero on daje większość energii. " +
+        "Na przyszły tydzień proszę przeczytać rozdział piąty i przygotować schemat cyklu Krebsa."
+
+    private suspend fun memo(id: String, cassette: Long?, title: String, minutes: Int, day: Int, text: Boolean = false, summary: String? = null) {
+        val words = speech.split(" ").mapIndexed { i, w -> Word(w, i * 420L, i * 420L + 380) }
+        val t = Transcript(segments = paragraphs(words)).takeIf { text }
+        graph.library.dao.insert(
+            Memo(
+                id, cassette, title, LocalDateTime.of(2026, 12, day, 10, 5).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                minutes * 60_000L, "$id.ogg", minutes * 181_000L,
+                peaks = ByteArray(160) { (90 + 120 * abs(sin(it * 0.37 + id.hashCode())) * abs(sin(it * 0.05))).toInt().toByte() },
+                marksMs = if (text) "600000" else "", transcript = t?.encode(), searchText = t?.plainText.orEmpty(), summary = summary,
+            ),
+        )
+    }
+
+    private fun seed(models: Boolean = true) = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<DyktafonApp>()
+        if (models) ModelSpec.entries.forEach { s ->
+            s.files.forEach { f ->
+                val file = File(app.filesDir, "models/${s.name.lowercase()}/${f.name}").apply { parentFile!!.mkdirs() }
+                RandomAccessFile(file, "rw").use { it.setLength(f.bytes) }
+            }
+        }
+        graph = app.graph
+        val lib = graph.library
+        biology = lib.createBox("Biologia", 3, "Wykład")
+        val shop = lib.createBox("Remont biura", 0, "Spotkanie")
+        val history = lib.createBox("Historia sztuki", 1, "Ćwiczenia")
+        lib.createCassette("Genetyka", 5, biology).let { memo("g1", it, "Wykład 1, 2 grudnia", 88, 2) }
+        lib.createCassette("Ekologia", 1, biology).let { memo("e1", it, "Wykład 1, 9 grudnia", 85, 9) }
+        lib.createCassette("Ustalenia z wykonawcą", 0, shop).let { memo("s1", it, "Spotkanie 1, 14 grudnia", 34, 14); memo("s2", it, "Spotkanie 2, 18 grudnia", 41, 18) }
+        lib.createCassette("Barok", 4, history).let { memo("h1", it, "Ćwiczenia 1, 11 grudnia", 90, 11) }
+        cells = lib.createCassette("Komórka i energia", 3, biology)
+        val summary = SummaryText("Oddychanie komórkowe", "Glikoliza zachodzi w cytoplazmie i daje netto dwa ATP. Większość energii powstaje w łańcuchu oddechowym w mitochondrium.", listOf("Przeczytać rozdział 5 na przyszły tydzień", "Przygotować schemat cyklu Krebsa"))
+        memo("c1", cells, "Wykład 1, 16 grudnia", 87, 16, text = true, summary = summary.encode())
+        memo("c2", cells, "Wykład 2, 21 grudnia", 52, 21)
+        lib.createCassette("Pomysły", 6, null).let { memo("p1", it, "Nagranie 1, 20 grudnia", 3, 20) }
+        memo("x1", null, "Nagranie 1, 22 grudnia", 1, 22)
+        val dao = lib.dao
+        dao.insert(Slot(boxId = biology, day = 3, startMin = 600, endMin = 690, place = "Aula 2"))
+        dao.insert(Slot(boxId = shop, day = 1, startMin = 960, endMin = 1020))
+        dao.insert(Slot(boxId = history, day = 5, startMin = 735, endMin = 825, place = "Sala 14", everyWeeks = 2))
+        graph.settings.update { it.copy(lastCassetteId = cells, measuredSpeed = 14f) }
+    }
+
+    private suspend fun jobs() {
+        graph.settings.update { it.copy(planEnabled = true) }
+        val dao = graph.library.dao
+        val id = dao.insert(Job(memoId = "c2", type = JobType.TRANSCRIBE, mode = JobMode.WINDOW, state = JobState.RUNNING, progressMs = 1_340_000, createdAt = 1))
+        dao.setJobState(id, JobState.RUNNING)
+        dao.insert(Job(memoId = "s2", type = JobType.TRANSCRIBE, mode = JobMode.WINDOW, createdAt = 2))
+        dao.insert(Job(memoId = "h1", type = JobType.TRANSCRIBE, mode = JobMode.WINDOW, createdAt = 3))
+    }
+
+    private fun show(vararg keys: NavKey) = rule.setContent { App(graph, stack = rememberNavBackStack(LibraryKey, *keys)) }
+
+    private fun shot(name: String) {
+        // Baza i rozpakowywanie tekstów pracują na innych wątkach.
+        repeat(6) { rule.waitForIdle(); Thread.sleep(60) }
+        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> force(owner: Any, type: Class<*>, value: T) {
+        val field = type.getDeclaredField("_state").apply { isAccessible = true }
+        (field.get(owner) as MutableStateFlow<T>).value = value
+    }
+
+    @Before fun reset(): Unit = runBlocking {
+        ApplicationProvider.getApplicationContext<DyktafonApp>().graph.settings.update { pl.jack4b.dyktafon.data.Settings() }
+    }
+
+    @Before fun time() = java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Warsaw"))
+
+    @Test fun pusta() {
+        graph = ApplicationProvider.getApplicationContext<DyktafonApp>().graph
+        show()
+        shot("00-pusta")
+        rule.onNodeWithText("Pusta półka").assertIsDisplayed()
+    }
+
+    @Test fun biblioteka() { seed(); show(); shot("01-biblioteka"); rule.onNodeWithText("Biologia").performClick(); shot("02-pudelko") }
+
+    @Test fun kaseta() {
+        seed()
+        show(CassetteKey(cells))
+        shot("03-kaseta")
+        force(graph.player, TapePlayer::class.java, PlayerState(queue = listOf("c1", "c2"), memoId = "c1", positionMs = 9_000))
+        shot("03b-kaseta-gra")
+        rule.onNodeWithContentDescription("Opcje: Wykład 1, 16 grudnia").performClick()
+        shot("04-menu-nagrania")
+        rule.onNodeWithText("Przenieś na inną kasetę").performClick()
+        shot("05-przenoszenie")
+        rule.onNodeWithText("Genetyka").performClick()
+        rule.waitUntil(5000) { runBlocking { graph.library.dao.memo("c1") }?.cassetteId != cells }
+        shot("06-przeniesione")
+    }
+
+    @Test fun nagrywanie() {
+        seed()
+        force(
+            graph.recorder, Recorder::class.java,
+            RecorderState(
+                active = true, target = RecordTarget(biology, "Biologia", cells, "Komórka i energia", 3), elapsedMs = 1_520_000,
+                bytes = 4_600_000, rmsDb = -24f, peakDb = -7f, marks = listOf(1, 2),
+            ),
+        )
+        rule.mainClock.autoAdvance = false
+        show()
+        repeat(40) { rule.mainClock.advanceTimeBy(32); if (it % 8 == 0) Thread.sleep(60) }
+        captureScreenRoboImage("build/outputs/roborazzi/07-nagrywanie.png")
+        force(graph.recorder, Recorder::class.java, RecorderState())
+    }
+
+    @Test fun plan() {
+        seed()
+        show(PlanKey)
+        shot("08-plan-reczny")
+        runBlocking { jobs() }
+        shot("09-plan-noc")
+    }
+
+    @Test fun terminy() {
+        seed()
+        show(SlotsKey)
+        shot("10-terminy")
+        rule.onNodeWithContentDescription("Dodaj termin").performClick()
+        shot("11-nowy-termin")
+        rule.onNodeWithText("Dodaj").performClick()
+        rule.waitUntil(5000) { runBlocking { graph.library.dao.slots().first().size } == 4 }
+    }
+
+    @Test fun szukanie() {
+        seed()
+        show(SearchKey())
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("glikoliz")
+        Thread.sleep(300)
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Wykład 1, 16 grudnia").fetchSemanticsNodes().isNotEmpty() }
+        shot("12-szukanie")
+    }
+
+    @Test fun ustawienia() { seed(models = false); show(SettingsKey); shot("13-ustawienia") }
+
+    @Test fun nowePudelko() { seed(); show(); shot("tmp"); rule.onNodeWithText("Nowe pudełko").performClick(); shot("14-nowe-pudelko") }
+
+    /** Duża czcionka systemowa nie może rozwalić układu. */
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 1.3f)
+    fun duzaCzcionka() { seed(); show(); shot("20-duza-biblioteka"); rule.onNodeWithText("Biologia").performClick(); shot("21-duza-pudelko"); rule.onAllNodesWithText("Komórka i energia").onFirst().performClick(); shot("22-duza-kaseta") }
+}

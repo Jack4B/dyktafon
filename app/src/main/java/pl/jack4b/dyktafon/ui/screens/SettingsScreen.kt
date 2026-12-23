@@ -56,6 +56,7 @@ import pl.jack4b.dyktafon.ui.deck.Segmented
 import pl.jack4b.dyktafon.ui.deck.SwitchRow
 import pl.jack4b.dyktafon.ui.deck.TopBar
 import pl.jack4b.dyktafon.ui.duration
+import pl.jack4b.dyktafon.ui.estimate
 import pl.jack4b.dyktafon.ui.recordings
 import pl.jack4b.dyktafon.ui.size
 import pl.jack4b.dyktafon.ui.theme.Deck
@@ -129,7 +130,7 @@ fun SettingsScreen() {
             Section("Moc transkrypcji")
             Segmented(Power.entries.map { it to it.label }, s.power, { v -> change { it.copy(power = v) } })
             Text(
-                s.power.hint + if (s.measuredSpeed > 0) ". Ostatnio: godzina nagrania w ${duration((3_600_000 / s.measuredSpeed).toLong())}" else "",
+                s.power.hint + if (s.measuredSpeed > 0) ". Godzina nagrania zajmuje teraz ${estimate(3_600_000, s.measuredSpeed)}" else "",
                 Modifier.padding(top = 6.dp), color = Deck.Dim, style = Type.Small,
             )
             LinkRow("Godziny pracy i kolejka", if (s.planEnabled) "Plan włączony" else "Tylko ręcznie") { ui.open(PlanKey) }
@@ -138,7 +139,7 @@ fun SettingsScreen() {
             Segmented(Quality.entries.map { it to it.label }, s.quality, { v -> change { it.copy(quality = v) } })
             Text("Opus ${s.quality.bitrate / 1000} kb/s, ${s.quality.hint}", Modifier.padding(top = 6.dp), color = Deck.Dim, style = Type.Small)
             SwitchRow("Pomijaj ciszę", "Taśma staje, gdy nikt nie mówi", s.skipSilence, { v -> change { it.copy(skipSilence = v) } })
-            SwitchRow("Kieruj według stałych terminów", "Podpowiada pudełko i nazywa nagrania", s.autoName, { v -> change { it.copy(autoName = v) } })
+            SwitchRow("Data w nazwie nagrania", "Na przykład: Wykład 3, 16 grudnia", s.autoName, { v -> change { it.copy(autoName = v) } })
             LinkRow("Stałe terminy", "Zajęcia, wykłady, spotkania") { ui.open(SlotsKey) }
 
             Section("Praca w tle na Realme")

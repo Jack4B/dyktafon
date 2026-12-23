@@ -59,7 +59,7 @@ class LibraryTest {
     private val lib = library("audio")
     private val dao = lib.dao
 
-    @Before fun reset() = runBlocking { settings.update { pl.jack4b.dyktafon.data.Settings() } }
+    @Before fun reset(): Unit = runBlocking { settings.update { pl.jack4b.dyktafon.data.Settings() } }
 
     @After fun close() = open.forEach { it.close() }
 

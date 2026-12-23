@@ -70,6 +70,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import pl.jack4b.dyktafon.ui.theme.Deck
@@ -172,7 +173,7 @@ fun RowScope.PianoKey(
     val lip = if (rec) listOf(Color(0xFF8C1D0A), Color(0xFFB92C14)) else listOf(Color(0xFF93989D), Color(0xFFB9BDC1))
     val ink = if (rec) Deck.OnRec else Color(0xFF15181C)
     Column(
-        modifier.weight(weight).height(76.dp).offset(y = down)
+        modifier.weight(weight).height(76.dp).offset { IntOffset(0, down.roundToPx()) }
             .clip(RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp))
             .clickable(source, null, enabled, role = Role.Button) {
                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
@@ -217,7 +218,7 @@ fun SlideSwitch(checked: Boolean, modifier: Modifier = Modifier) {
             Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(4.dp))
                 .background(if (checked) Deck.Vfd else Color.Black).border(1.dp, Deck.Outline, RoundedCornerShape(4.dp)),
         )
-        Canvas(Modifier.offset(x = x).size(28.dp, 32.dp).clip(RoundedCornerShape(4.dp))) {
+        Canvas(Modifier.offset { IntOffset(x.roundToPx(), 0) }.size(28.dp, 32.dp).clip(RoundedCornerShape(4.dp))) {
             drawRect(Brush.verticalGradient(listOf(Color(0xFFF3F4F4), Color(0xFFB9BDC1))))
             var at = 5.dp.toPx()
             while (at < size.width - 4.dp.toPx()) {
@@ -286,7 +287,7 @@ fun Spine(
     val color = Deck.label(colorIndex)
     val out by animateDpAsState(if (selected) (-10).dp else 0.dp, label = "spine")
     Row(
-        modifier.offset(x = out).fillMaxWidth().height(70.dp).clip(RoundedCornerShape(3.dp)).background(Deck.Paper)
+        modifier.offset { IntOffset(out.roundToPx(), 0) }.fillMaxWidth().height(70.dp).clip(RoundedCornerShape(3.dp)).background(Deck.Paper)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -388,14 +389,14 @@ fun IconKey(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Mod
 
 @Composable
 fun TopBar(
-    title: String, onBack: (() -> Unit)? = null, hand: Boolean = false, modifier: Modifier = Modifier,
+    title: String, onBack: (() -> Unit)? = null, hand: Boolean = false, modifier: Modifier = Modifier, tint: Color = Deck.Ink,
     actions: @Composable RowScope.() -> Unit = {},
 ) = Row(
     modifier.fillMaxWidth().statusBarsPadding().padding(start = if (onBack == null) 20.dp else 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
         .defaultMinSize(minHeight = 48.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    if (onBack != null) IconKey(Icons.Back, "Wstecz", onBack)
+    if (onBack != null) IconKey(Icons.Back, "Wstecz", onBack, tint = tint)
     Text(
         title, Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() }, color = Deck.Ink,
         style = if (hand) Type.Hand.copy(fontSize = 28.sp, lineHeight = 31.sp) else Type.Title,

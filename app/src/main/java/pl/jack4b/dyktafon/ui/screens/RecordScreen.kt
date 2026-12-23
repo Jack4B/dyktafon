@@ -99,8 +99,8 @@ fun RecordScreen() {
             }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth().preferredFrameRate(60f), Arrangement.spacedBy(10.dp)) {
-                VuMeter("VU", { s.rmsDb + 12 }, Modifier.weight(1f))
-                VuMeter("SZCZYT", { s.peakDb }, Modifier.weight(1f))
+                VuMeter("VU", { s.rmsDb + 4 }, Modifier.weight(1f))
+                VuMeter("SZCZYT", { s.peakDb - 6 }, Modifier.weight(1f))
             }
             Text(
                 if (settings.skipSilence) "Dłuższa cisza jest pomijana, więc plik wyjdzie krótszy niż spotkanie." else "Możesz zgasić ekran, nagrywanie trwa dalej.",
