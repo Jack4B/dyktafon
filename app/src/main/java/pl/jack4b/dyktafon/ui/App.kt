@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -58,7 +59,14 @@ fun App(
     graph: Graph,
     recordRequests: Int = 0,
     stack: NavBackStack<NavKey> = rememberNavBackStack(LibraryKey),
-) = DyktafonTheme {
+) {
+    val settings by graph.settings.flow.collectAsStateWithLifecycle(null)
+    // Bez tego nowy styl zaczynałby się mignięciem starego.
+    settings?.let { s -> DyktafonTheme(s.style) { Main(graph, recordRequests, stack) } }
+}
+
+@Composable
+private fun Main(graph: Graph, recordRequests: Int, stack: NavBackStack<NavKey>) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -139,7 +147,10 @@ fun App(
                 },
             )
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp)) {
-                Snackbar(it, containerColor = Deck.Paper, contentColor = Deck.OnPaper, actionColor = androidx.compose.ui.graphics.Color(0xFF9C2410))
+                Snackbar(
+                    it, shape = RoundedCornerShape(if (Deck.modern) 26.dp else 4.dp),
+                    containerColor = Deck.Fill, contentColor = Deck.OnFill, actionColor = Deck.palette.onFillAccent,
+                )
             }
         }
     }

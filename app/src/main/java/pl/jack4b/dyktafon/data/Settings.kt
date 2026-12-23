@@ -30,7 +30,18 @@ enum class Quality(val bitrate: Int, val label: String, val hint: String) {
 /** Na czym liczyć streszczenia. AUTO = jeszcze nie zmierzono. */
 enum class LlmBackend { AUTO, GPU, CPU }
 
+/** Wygląd aplikacji: wieża hi-fi z kaseciakiem albo nowy, z kolorem kasety na całym ekranie. */
+enum class Style(val label: String) { HIFI("Wieża hi-fi"), MODERN("Nowoczesny") }
+
+/** Co robi przeciągnięcie nagrania w bok. */
+enum class Swipe(val label: String) {
+    DELETE("Usuń"), MOVE("Przenieś"), NIGHT("Transkrybuj w nocy"), NOW("Transkrybuj teraz"), SHARE("Wyślij dźwięk"), NONE("Nic")
+}
+
 data class Settings(
+    val style: Style = Style.HIFI,
+    val swipeLeft: Swipe = Swipe.DELETE,
+    val swipeRight: Swipe = Swipe.MOVE,
     /** false = nic nie rusza samo, transkrypcje tylko na żądanie. */
     val planEnabled: Boolean = false,
     val windowStart: Int = 60,
@@ -66,6 +77,9 @@ class SettingsStore(context: Context) {
     suspend fun update(change: (Settings) -> Settings) {
         store.edit { p ->
             val s = change(read(p))
+            p[STYLE] = s.style.name
+            p[SWIPE_LEFT] = s.swipeLeft.name
+            p[SWIPE_RIGHT] = s.swipeRight.name
             p[PLAN] = s.planEnabled
             p[START] = s.windowStart
             p[END] = s.windowEnd
@@ -88,6 +102,9 @@ class SettingsStore(context: Context) {
     private fun read(p: Preferences): Settings {
         val d = Settings()
         return Settings(
+            style = enumOr(p[STYLE], d.style),
+            swipeLeft = enumOr(p[SWIPE_LEFT], d.swipeLeft),
+            swipeRight = enumOr(p[SWIPE_RIGHT], d.swipeRight),
             planEnabled = p[PLAN] ?: d.planEnabled,
             windowStart = p[START] ?: d.windowStart,
             windowEnd = p[END] ?: d.windowEnd,
@@ -111,6 +128,9 @@ class SettingsStore(context: Context) {
         enumValues<T>().firstOrNull { it.name == name } ?: default
 
     private companion object {
+        val STYLE = stringPreferencesKey("style")
+        val SWIPE_LEFT = stringPreferencesKey("swipeLeft")
+        val SWIPE_RIGHT = stringPreferencesKey("swipeRight")
         val PLAN = booleanPreferencesKey("plan")
         val START = intPreferencesKey("windowStart")
         val END = intPreferencesKey("windowEnd")

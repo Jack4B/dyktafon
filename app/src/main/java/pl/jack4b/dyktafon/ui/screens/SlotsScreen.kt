@@ -45,9 +45,12 @@ import pl.jack4b.dyktafon.ui.deck.FlatButton
 import pl.jack4b.dyktafon.ui.deck.IconKey
 import pl.jack4b.dyktafon.ui.deck.Icons
 import pl.jack4b.dyktafon.ui.deck.KeyBar
+import pl.jack4b.dyktafon.ui.deck.KeyLook
 import pl.jack4b.dyktafon.ui.deck.PianoKey
 import pl.jack4b.dyktafon.ui.deck.Screen
 import pl.jack4b.dyktafon.ui.deck.Segmented
+import pl.jack4b.dyktafon.ui.deck.SwipeAction
+import pl.jack4b.dyktafon.ui.deck.SwipeRow
 import pl.jack4b.dyktafon.ui.deck.TopBar
 import pl.jack4b.dyktafon.ui.theme.Deck
 import pl.jack4b.dyktafon.ui.theme.Type
@@ -76,16 +79,19 @@ fun SlotsScreen() {
                 item(key = "d$day") { SectionTitle(DAYS[day - 1].replaceFirstChar(Char::titlecase), Modifier.padding(top = 14.dp, bottom = 6.dp)) }
                 items(list, key = { it.id }) { slot ->
                     val box = boxes?.firstOrNull { it.id == slot.boxId }
-                    SlotRow(slot, box, slot.id == now, Modifier.animateItem()) {
+                    val delete: () -> Unit = {
                         ui.launch {
                             dao.deleteSlot(slot.id)
                             ui.say("Usunięto termin", "Cofnij") { dao.insert(slot) }
                         }
                     }
+                    SwipeRow(SwipeAction("Usuń", Icons.Trash, danger = true, removes = true, run = delete), null, Modifier.padding(vertical = 3.dp).animateItem()) {
+                        SlotRow(slot, box, slot.id == now, Modifier, delete)
+                    }
                 }
             }
         }
-        KeyBar { PianoKey("Dodaj termin", { if (boxes.isNullOrEmpty()) newBox = true else adding = true }, text = "Dodaj termin") }
+        KeyBar { PianoKey("Dodaj termin", { if (boxes.isNullOrEmpty()) newBox = true else adding = true }, text = "Dodaj termin", look = KeyLook.MAIN) }
     }
     if (newBox) BoxEditor(null, { newBox = false }) { title, color, item, _ ->
         ui.launch {
@@ -103,7 +109,7 @@ fun SlotsScreen() {
 
 @Composable
 private fun SlotRow(slot: Slot, box: TapeBox?, now: Boolean, modifier: Modifier, onDelete: () -> Unit) = Row(
-    modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(4.dp)).background(if (now) Deck.VfdOff else Deck.Panel).padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+    modifier.fillMaxWidth().clip(RoundedCornerShape(if (Deck.modern) 24.dp else 4.dp)).background(if (now) Deck.VfdOff else Deck.Panel).padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.size(8.dp, 38.dp).clip(RoundedCornerShape(2.dp)).background(Deck.label(box?.color ?: 7)))

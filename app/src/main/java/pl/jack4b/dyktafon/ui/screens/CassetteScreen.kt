@@ -61,6 +61,8 @@ import pl.jack4b.dyktafon.data.Memo
 import pl.jack4b.dyktafon.data.QueueItem
 import pl.jack4b.dyktafon.data.RecordTarget
 import pl.jack4b.dyktafon.data.Segment
+import pl.jack4b.dyktafon.data.Settings
+import pl.jack4b.dyktafon.data.Swipe
 import pl.jack4b.dyktafon.data.Transcript
 import pl.jack4b.dyktafon.data.edited
 import pl.jack4b.dyktafon.ui.LocalUi
@@ -76,11 +78,14 @@ import pl.jack4b.dyktafon.ui.deck.KeyBar
 import pl.jack4b.dyktafon.ui.deck.KeyLook
 import pl.jack4b.dyktafon.ui.deck.PianoKey
 import pl.jack4b.dyktafon.ui.deck.Screen
+import pl.jack4b.dyktafon.ui.deck.SwipeAction
+import pl.jack4b.dyktafon.ui.deck.SwipeRow
 import pl.jack4b.dyktafon.ui.deck.TapeStrip
 import pl.jack4b.dyktafon.ui.deck.TopBar
 import pl.jack4b.dyktafon.ui.deck.Vfd
 import pl.jack4b.dyktafon.ui.deck.VfdText
 import pl.jack4b.dyktafon.ui.deck.rememberReelAngle
+import pl.jack4b.dyktafon.ui.deck.swipeToSkip
 import pl.jack4b.dyktafon.ui.duration
 import pl.jack4b.dyktafon.ui.importAudio
 import pl.jack4b.dyktafon.ui.recordings
@@ -101,6 +106,7 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
     val tapes by library.dao.cassettes().collectAsStateWithLifecycle(null)
     val boxes by library.dao.boxes().collectAsStateWithLifecycle(emptyList())
     val queue by library.dao.queue().collectAsStateWithLifecycle(emptyList())
+    val settings by graph.settings.flow.collectAsStateWithLifecycle(Settings())
     val models by graph.models.states.collectAsStateWithLifecycle()
     val player = graph.player.state.collectAsStateWithLifecycle()
     val cassette = tapes?.firstOrNull { it.cassette.id == id }?.cassette
@@ -121,7 +127,7 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
 
     val here by remember(memos) { derivedStateOf { memos.any { it.id == player.value.memoId } } }
     val playing by remember(memos) { derivedStateOf { player.value.playing && here } }
-    val angle = rememberReelAngle(playing, player.value.speed)
+    val angle = rememberReelAngle(playing && !Deck.modern, player.value.speed)
     val starts = remember(memos) { memos.runningFold(0L) { a, m -> a + m.durationMs } }
     val total = starts.lastOrNull() ?: 0L
     val position by rememberUpdatedState {
@@ -145,6 +151,24 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
         if (player.value.memoId in ids) graph.player.stop()
         library.trashMemos(ids)
         ui.say("Przeniesiono do kosza: ${recordings(ids.size)}", "Cofnij") { library.dao.restoreMemos(ids) }
+    }
+
+    fun swipe(what: Swipe, m: Memo): SwipeAction? = when (what) {
+        Swipe.DELETE -> SwipeAction("Usuń", Icons.Trash, danger = true, removes = true) {
+            trash(listOf(m.id))
+        }
+        Swipe.MOVE -> SwipeAction("Przenieś", Icons.Move) { moving = listOf(m.id) }
+        Swipe.SHARE -> SwipeAction("Wyślij", Icons.Share) { ui.launch { shareAudio(context, graph, listOf(m)) } }
+        // Gest nie nadpisuje gotowego tekstu: ponowna transkrypcja jest w menu nagrania.
+        Swipe.NIGHT, Swipe.NOW -> SwipeAction(if (what == Swipe.NIGHT) "W nocy" else "Transkrybuj", if (what == Swipe.NIGHT) Icons.Moon else Icons.Text) {
+            if (m.transcript != null) ui.say("To nagranie ma już tekst")
+            else request(listOf(m.id), JobType.TRANSCRIBE, if (what == Swipe.NIGHT) JobMode.WINDOW else JobMode.NOW)
+        }
+        Swipe.NONE -> null
+    }
+    fun skip(by: Int) {
+        val at = memos.indexOfFirst { it.id == player.value.memoId }
+        memos.getOrNull(if (at < 0) 0 else at + by)?.let { playAt(it) }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -175,7 +199,27 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
                 Text("Wszystkie", Modifier.clip(RoundedCornerShape(5.dp)).clickable { selected = memos.map { it.id }.toSet() }.padding(12.dp), color = Deck.Vfd, style = Type.Strong)
             }
         }
-        if (memos.isNotEmpty()) {
+        if (memos.isNotEmpty() && Deck.modern) {
+            val color = Deck.label(cassette?.color ?: 7)
+            val ink = Deck.onLabel(cassette?.color ?: 7)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).clip(RoundedCornerShape(34.dp)).background(color).padding(horizontal = 22.dp, vertical = 18.dp)) {
+                Row(Modifier.fillMaxWidth().swipeToSkip({ skip(-1) }, { skip(1) }), Arrangement.SpaceBetween, Alignment.Bottom) {
+                    Digits(counter(position()), 52, color = ink)
+                    val index = memos.indexOfFirst { it.id == player.value.memoId }
+                    Text(if (index >= 0) "${index + 1} z ${memos.size}" else duration(total), color = ink, style = Type.Strong)
+                }
+                Spacer(Modifier.height(10.dp))
+                TapeStrip(
+                    memos.map { it.durationMs to it.peaks }, { position() },
+                    { ms ->
+                        val i = (starts.indexOfLast { it <= ms }).coerceIn(memos.indices)
+                        playAt(memos[i], ms - starts[i])
+                    },
+                    marks = memos.flatMapIndexed { i, m -> m.marks.map { starts[i] + it } },
+                    done = ink, todo = ink.copy(alpha = 0.32f), gap = color,
+                )
+            }
+        } else if (memos.isNotEmpty()) {
             Vfd(Modifier.padding(horizontal = 14.dp)) {
                 Column {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -196,8 +240,8 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
             }
         }
         LazyColumn(Modifier.weight(1f), list, contentPadding = PaddingValues(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 24.dp)) {
-            item(key = "tape") {
-                Box(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 12.dp), Alignment.Center) {
+            if (!Deck.modern) item(key = "tape") {
+                Box(Modifier.swipeToSkip({ skip(-1) }, { skip(1) }).fillMaxWidth().padding(end = 8.dp, bottom = 12.dp), Alignment.Center) {
                     CassetteArt(
                         title, cassette?.color ?: 7, Modifier.width(230.dp), note = box?.title.orEmpty(),
                         progress = { if (total == 0L) 0f else position().toFloat() / total }, angle = { angle.floatValue },
@@ -209,14 +253,17 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
             }
             itemsIndexed(rows, key = { _, r -> r.key }, contentType = { _, r -> r::class }) { _, row ->
                 when (row) {
-                    is Line.Head -> MemoHead(
+                    is Line.Head -> SwipeRow(
+                        if (selected.isEmpty()) swipe(settings.swipeLeft, row.memo) else null,
+                        if (selected.isEmpty()) swipe(settings.swipeRight, row.memo) else null,
+                    ) { MemoHead(
                         row.memo, row.memo.id in selected, selected.isNotEmpty(),
                         onClick = {
                             if (selected.isEmpty()) { if (player.value.memoId == row.memo.id) graph.player.toggle() else playAt(row.memo) } else selected = if (row.memo.id in selected) selected - row.memo.id else selected + row.memo.id
                         },
                         onLong = { selected = selected + row.memo.id },
                         onMenu = { memoMenu = row.memo },
-                    )
+                    ) }
                     is Line.Text -> Paragraph(row.segment, row.memo.id, player, { playAt(row.memo, it) }) { paragraph = row.memo to row.index }
                     is Line.Summary -> SummaryCard(row.text)
                     is Line.Status -> StatusRow(
@@ -233,7 +280,7 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
                 PianoKey(
                     if (playing) "Pauza" else "Odtwórz",
                     { if (here) graph.player.toggle() else memos.firstOrNull()?.let { playAt(it) } },
-                    icon = if (playing) Icons.Pause else Icons.Play, held = playing, enabled = memos.isNotEmpty(), weight = 1.2f,
+                    icon = if (playing) Icons.Pause else Icons.Play, held = playing, enabled = memos.isNotEmpty(), weight = 1.2f, look = KeyLook.MAIN,
                 )
                 PianoKey("Przewiń do przodu", { if (here) graph.player.forward() }, icon = Icons.Forward, enabled = memos.isNotEmpty())
                 PianoKey("Prędkość", graph.player::cycleSpeed, text = "${player.value.speed.toString().removeSuffix(".0").replace('.', ',')}×", enabled = here)
@@ -268,11 +315,7 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
             MenuItem("Zmień nazwę i kolor") { editing = true }.takeIf { cassette != null },
             MenuItem("Przełóż do pudełka") { boxing = true }.takeIf { cassette != null },
             MenuItem("Usuń kasetę", danger = true) {
-                ui.launch {
-                    if (here) graph.player.stop()
-                    val at = library.deleteCassette(id!!)
-                    ui.say("Kaseta w koszu", "Cofnij") { library.restoreCassette(id, at) }
-                }
+                ui.trashCassette(id!!)
             }.takeIf { cassette != null },
         ),
     ) { menu = false }
@@ -342,7 +385,7 @@ private fun rowsOf(memo: Memo): List<Line> = buildList {
 
 @Composable
 private fun MemoHead(memo: Memo, checked: Boolean, selecting: Boolean, onClick: () -> Unit, onLong: () -> Unit, onMenu: () -> Unit) = Column {
-    HorizontalDivider(Modifier.padding(end = 8.dp), color = Deck.Line)
+    if (Deck.modern) Spacer(Modifier.height(8.dp)) else HorizontalDivider(Modifier.padding(end = 8.dp), color = Deck.Line)
     Row(
         Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong).padding(top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -361,7 +404,7 @@ private fun MemoHead(memo: Memo, checked: Boolean, selecting: Boolean, onClick: 
 
 @Composable
 private fun SummaryCard(s: SummaryText) = Column(
-    Modifier.fillMaxWidth().padding(end = 8.dp, top = 4.dp, bottom = 10.dp).clip(RoundedCornerShape(3.dp)).background(Deck.Paper).padding(14.dp),
+    Modifier.fillMaxWidth().padding(end = 8.dp, top = 4.dp, bottom = 10.dp).clip(RoundedCornerShape(if (Deck.modern) 26.dp else 3.dp)).background(Deck.Paper).padding(if (Deck.modern) 20.dp else 14.dp),
     Arrangement.spacedBy(5.dp),
 ) {
     if (s.title.isNotEmpty()) Text(s.title, color = Deck.OnPaper, style = Type.Hand)
@@ -391,7 +434,7 @@ private fun Paragraph(segment: Segment, memoId: String, player: State<PlayerStat
                 val l = layout ?: return@drawBehind
                 val word = segment.words.getOrNull(active) ?: return@drawBehind
                 val end = (offsets[active] + word.text.length).coerceAtMost(l.layoutInput.text.length)
-                if (offsets[active] < end) drawPath(l.getPathForRange(offsets[active], end), Deck.Vfd.copy(alpha = 0.34f))
+                if (offsets[active] < end) drawPath(l.getPathForRange(offsets[active], end), Deck.Vfd.copy(alpha = if (Deck.modern) 0.28f else 0.34f))
             }
             .pointerInput(segment) {
                 detectTapGestures(onLongPress = { edit() }) { at ->

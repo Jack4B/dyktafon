@@ -47,6 +47,8 @@ import pl.jack4b.dyktafon.ui.deck.KeyBar
 import pl.jack4b.dyktafon.ui.deck.KeyLook
 import pl.jack4b.dyktafon.ui.deck.PianoKey
 import pl.jack4b.dyktafon.ui.deck.Screen
+import pl.jack4b.dyktafon.ui.deck.SwipeAction
+import pl.jack4b.dyktafon.ui.deck.SwipeRow
 import pl.jack4b.dyktafon.ui.deck.SwitchRow
 import pl.jack4b.dyktafon.ui.deck.TopBar
 import pl.jack4b.dyktafon.ui.deck.Vfd
@@ -101,7 +103,7 @@ fun PlanScreen() {
             if (models[ModelSpec.SPEECH] != ModelState.Ready) {
                 item {
                     Column(
-                        Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(6.dp)).background(Deck.Panel).padding(16.dp),
+                        Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(if (Deck.modern) 24.dp else 6.dp)).background(Deck.Panel).padding(16.dp),
                         Arrangement.spacedBy(10.dp),
                     ) {
                         Text("Do transkrypcji potrzebny jest model mowy (672 MB). Pobierasz go raz, potem działa bez internetu.", color = Deck.Ink, style = Type.Small)
@@ -132,7 +134,10 @@ fun PlanScreen() {
             }
             if (queue.isNotEmpty()) item { SectionTitle("Kolejka", Modifier.padding(top = 16.dp, bottom = 8.dp)) }
             items(queue, key = { it.job.id }) { item ->
-                QueueRow(item, Modifier.animateItem()) { ui.launch { graph.processing.cancel(item.job.id) } }
+                val cancel: () -> Unit = { ui.launch { graph.processing.cancel(item.job.id) } }
+                SwipeRow(SwipeAction("Usuń z kolejki", Icons.Close, danger = true, removes = true, run = cancel), null, Modifier.animateItem()) {
+                    QueueRow(item, Modifier, cancel)
+                }
             }
         }
         if (queue.any { it.job.state == JobState.FAILED || it.job.mode == JobMode.WINDOW }) {
@@ -140,7 +145,7 @@ fun PlanScreen() {
                 PianoKey("Uruchom całą kolejkę teraz", {
                     if (models.values.none { it == ModelState.Ready }) ui.say("Najpierw pobierz model mowy", "Pobierz") { ui.open(SettingsKey) }
                     else ui.launch { graph.processing.runAllNow() }
-                }, icon = Icons.Play, text = "Uruchom teraz", look = KeyLook.METAL)
+                }, icon = Icons.Play, text = "Uruchom teraz", look = KeyLook.MAIN)
             }
         }
     }
@@ -174,6 +179,6 @@ private fun QueueRow(item: QueueItem, modifier: Modifier, onCancel: () -> Unit) 
 /** Dzień, godziny i cykl dla stałego terminu. */
 @Composable
 fun DayButton(label: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) = Box(
-    modifier.height(46.dp).clip(RoundedCornerShape(5.dp)).background(if (on) Deck.Paper else Deck.Ground)
+    modifier.height(46.dp).clip(RoundedCornerShape(if (Deck.modern) 23.dp else 5.dp)).background(if (on) Deck.Fill else Deck.Ground)
         .clickable(role = Role.Checkbox, onClick = onClick), Alignment.Center,
-) { Text(label, color = if (on) Deck.OnPaper else Deck.Ink, style = Type.Strong) }
+) { Text(label, color = if (on) Deck.OnFill else Deck.Ink, style = Type.Strong) }

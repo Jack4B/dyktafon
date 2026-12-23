@@ -25,6 +25,12 @@ object Icons {
     val Close = line("M5 5l14 14M19 5L5 19")
     val Clock = line("M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 1 0 0-17zM12 7v5l3.500 2")
 
+    val Trash = line("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5")
+    val Move = line("M4 12h14M13 6l6 6-6 6")
+    val Moon = line("M19.500 14.500A8 8 0 1 1 9.500 4.500a6.500 6.500 0 0 0 10 10z")
+    val Text = line("M4 6h16M4 11h16M4 16h9")
+    val Share = line("M12 15V4M7.500 8.500L12 4l4.500 4.500M5 13v7h14v-7")
+
     private fun solid(path: String) = build(path) { data ->
         addPath(PathParser().parsePathString(data).toNodes(), fill = SolidColor(Color.White))
     }

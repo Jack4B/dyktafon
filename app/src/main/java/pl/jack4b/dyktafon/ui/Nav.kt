@@ -44,6 +44,14 @@ class Ui(
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
 
+    /** Kaseta do kosza, z cofnięciem. */
+    fun trashCassette(id: Long) = scope.launch {
+        val playing = graph.player.state.value.memoId
+        if (playing != null && graph.library.dao.memo(playing)?.cassetteId == id) graph.player.stop()
+        val at = graph.library.deleteCassette(id)
+        say("Kaseta w koszu", "Cofnij") { graph.library.restoreCassette(id, at) }
+    }
+
     fun launch(block: suspend CoroutineScope.() -> Unit) = scope.launch(block = block)
 
     fun say(message: String, action: String? = null, onAction: suspend () -> Unit = {}) = scope.launch {

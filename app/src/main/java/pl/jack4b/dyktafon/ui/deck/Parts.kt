@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -39,7 +40,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,9 +85,12 @@ import pl.jack4b.dyktafon.ui.theme.Type
 
 @Composable
 fun Vfd(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable BoxScope.() -> Unit) = Box(
-    modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Deck.Glass)
-        .background(Brush.verticalGradient(0f to Color.Black, 0.25f to Color.Transparent))
-        .border(1.dp, Deck.Line, RoundedCornerShape(6.dp))
+    modifier.fillMaxWidth().clip(RoundedCornerShape(if (Deck.modern) 24.dp else 6.dp)).background(Deck.Glass)
+        .then(
+            if (Deck.modern) Modifier else Modifier
+                .background(Brush.verticalGradient(0f to Color.Black, 0.25f to Color.Transparent))
+                .border(1.dp, Deck.Line, RoundedCornerShape(6.dp)),
+        )
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(horizontal = 16.dp, vertical = 13.dp),
     content = content,
@@ -91,11 +98,15 @@ fun Vfd(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @
 
 @Composable
 fun VfdText(text: String, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Start) =
-    Text(text, modifier, color = Deck.Vfd, style = Type.Display, textAlign = align)
+    Text(text, modifier, color = if (Deck.modern) Deck.Ink else Deck.Vfd, style = Type.Display, textAlign = align)
 
 /** Cyfry siedmiosegmentowe z ledwo widocznymi zgaszonymi segmentami, jak za szkłem magnetofonu. */
 @Composable
-fun Digits(text: String, heightDp: Int, modifier: Modifier = Modifier) {
+fun Digits(text: String, heightDp: Int, modifier: Modifier = Modifier, color: Color = Deck.Ink) {
+    if (Deck.modern) {
+        Text(text, modifier, color = color, style = Type.clock(heightDp), maxLines = 1, softWrap = false)
+        return
+    }
     // Rozmiar w dp, nie sp: to element urządzenia, a nie tekst do czytania.
     val size = with(androidx.compose.ui.platform.LocalDensity.current) { heightDp.dp.toSp() }
     val style = TextStyle(fontFamily = Fonts.Segments, fontSize = size, lineHeight = size)
@@ -149,7 +160,7 @@ fun VuMeter(label: String, level: () -> Float, modifier: Modifier = Modifier) {
 
 // --- klawisze
 
-enum class KeyLook { METAL, RECORD }
+enum class KeyLook { METAL, MAIN, RECORD }
 
 /** Klawisz kaseciaka: ma grubość, wciska się pod palcem i może zostać wciśnięty. */
 @Composable
@@ -164,6 +175,7 @@ fun RowScope.PianoKey(
     enabled: Boolean = true,
     weight: Float = 1f,
 ) {
+    if (Deck.modern) return PillKey(label, onClick, modifier, icon, text, look, held, enabled, weight)
     val haptic = LocalHapticFeedback.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -198,11 +210,14 @@ fun RowScope.PianoKey(
 
 /** Listwa klawiszy na dole ekranu. */
 @Composable
-fun KeyBar(modifier: Modifier = Modifier, above: (@Composable () -> Unit)? = null, keys: @Composable RowScope.() -> Unit) = Column(
+fun KeyBar(modifier: Modifier = Modifier, keys: @Composable RowScope.() -> Unit) = if (Deck.modern) Row(
+    modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp)
+        .clip(RoundedCornerShape(38.dp)).background(Deck.Panel).padding(8.dp),
+    Arrangement.spacedBy(4.dp), Alignment.CenterVertically, keys,
+) else Column(
     modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF26292D), Color(0xFF0E0F11))))
         .drawBehind { drawLine(Color(0xFF4A4E54), Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) },
 ) {
-    above?.invoke()
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).navigationBarsPadding().padding(bottom = 16.dp),
         Arrangement.spacedBy(5.dp), content = keys,
@@ -212,6 +227,13 @@ fun KeyBar(modifier: Modifier = Modifier, above: (@Composable () -> Unit)? = nul
 /** Suwak z radełkowaną gałką zamiast typowego przełącznika. */
 @Composable
 fun SlideSwitch(checked: Boolean, modifier: Modifier = Modifier) {
+    if (Deck.modern) {
+        val at by animateDpAsState(if (checked) 28.dp else 4.dp, spring(dampingRatio = 0.7f), label = "switch")
+        Box(modifier.size(58.dp, 34.dp).clip(RoundedCornerShape(17.dp)).background(if (checked) Deck.Vfd else Deck.Outline), Alignment.CenterStart) {
+            Box(Modifier.offset { IntOffset(at.roundToPx(), 0) }.size(26.dp).clip(RoundedCornerShape(13.dp)).background(if (checked) Deck.OnVfd else Deck.Ground))
+        }
+        return
+    }
     val x by animateDpAsState(if (checked) 31.dp else 3.dp, spring(stiffness = Spring.StiffnessMedium), label = "switch")
     Box(modifier.size(62.dp, 34.dp), Alignment.CenterStart) {
         Box(
@@ -244,9 +266,9 @@ fun SwitchRow(title: String, hint: String, checked: Boolean, onChange: (Boolean)
 @Composable
 fun FlatButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier, filled: Boolean = false,
-    enabled: Boolean = true, color: Color = Deck.Ink, height: Dp = 48.dp,
+    enabled: Boolean = true, color: Color = Deck.Ink, height: Dp = 48.dp, corner: Dp = if (Deck.modern) 27.dp else 5.dp,
 ) {
-    val shape = RoundedCornerShape(5.dp)
+    val shape = RoundedCornerShape(corner)
     Box(
         modifier.defaultMinSize(minHeight = height).clip(shape)
             .then(if (filled) Modifier.background(if (enabled) color else Deck.Raised) else Modifier.border(1.5.dp, Deck.Outline, shape))
@@ -254,7 +276,7 @@ fun FlatButton(
         Alignment.Center,
     ) {
         Text(
-            text, color = if (!enabled) Deck.Dim else if (filled) Deck.OnPaper else color,
+            text, color = if (!enabled) Deck.Dim else if (filled) Deck.OnFill else color,
             style = Type.Strong, textAlign = TextAlign.Center,
         )
     }
@@ -262,17 +284,17 @@ fun FlatButton(
 
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) = Row(
-    modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Deck.Panel).padding(4.dp), Arrangement.spacedBy(4.dp),
+    modifier.fillMaxWidth().clip(RoundedCornerShape(if (Deck.modern) 26.dp else 6.dp)).background(Deck.Panel).padding(4.dp), Arrangement.spacedBy(4.dp),
 ) {
     options.forEach { (value, label) ->
         val on = value == selected
         Box(
-            Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(4.dp))
-                .background(if (on) Deck.Paper else Color.Transparent)
+            Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(if (Deck.modern) 22.dp else 4.dp))
+                .background(if (on) Deck.Fill else Color.Transparent)
                 .clickable(role = Role.RadioButton) { onSelect(value) }
                 .semantics { this.selected = on },
             Alignment.Center,
-        ) { Text(label, color = if (on) Deck.OnPaper else Deck.Ink, style = Type.Strong, maxLines = 1) }
+        ) { Text(label, color = if (on) Deck.OnFill else Deck.Ink, style = Type.Strong, maxLines = 1) }
     }
 }
 
@@ -284,6 +306,9 @@ fun Spine(
     title: String, note: String, colorIndex: Int, onClick: () -> Unit, modifier: Modifier = Modifier,
     selected: Boolean = false, onLongClick: (() -> Unit)? = null,
 ) {
+    if (Deck.modern) {
+        return ModernSpine(title, note, colorIndex, modifier.clip(RoundedCornerShape(24.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick), selected)
+    }
     val color = Deck.label(colorIndex)
     val out by animateDpAsState(if (selected) (-10).dp else 0.dp, label = "spine")
     Row(
@@ -308,7 +333,7 @@ fun Spine(
 
 /** Pudełko, z którego wystają grzbiety kaset w ich prawdziwych kolorach. */
 @Composable
-fun BoxArt(title: String, note: String, colorIndex: Int, tapes: List<Int>, onClick: () -> Unit, modifier: Modifier = Modifier) = Column(
+fun BoxArt(title: String, note: String, colorIndex: Int, tapes: List<Int>, onClick: () -> Unit, modifier: Modifier = Modifier) = if (Deck.modern) ModernBox(title, note, colorIndex, tapes, onClick, modifier) else Column(
     modifier.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {},
 ) {
     Canvas(Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 8.dp)) {
@@ -341,16 +366,31 @@ fun BoxArt(title: String, note: String, colorIndex: Int, tapes: List<Int>, onCli
 fun TapeStrip(
     parts: List<Pair<Long, ByteArray>>, positionMs: () -> Long, onSeek: (Long) -> Unit,
     marks: List<Long> = emptyList(), modifier: Modifier = Modifier,
+    done: Color = Deck.Vfd, todo: Color = Color(0xFF2B5F56), gap: Color = Deck.Glass,
 ) {
+    val modern = Deck.modern
+    // Podczas przeciągania fala idzie za palcem, a dźwięk przeskakuje dopiero po puszczeniu.
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val seek by rememberUpdatedState(onSeek)
     val total = parts.sumOf { it.first }.coerceAtLeast(1)
     Canvas(
-        modifier.fillMaxWidth().height(40.dp)
-            .pointerInput(total) { detectTapGestures { onSeek((it.x / size.width * total).toLong()) } }
-            .semantics { contentDescription = "Taśma, dotknij, aby przewinąć" },
+        modifier.fillMaxWidth().height(if (modern) 64.dp else 40.dp)
+            .pointerInput(total) { detectTapGestures { seek((it.x / size.width * total).toLong()) } }
+            .pointerInput(total) {
+                detectHorizontalDragGestures(
+                    onDragStart = { drag = it.x },
+                    onDragEnd = { drag?.let { seek((it / size.width * total).toLong().coerceIn(0, total - 1)) }; drag = null },
+                    onDragCancel = { drag = null },
+                ) { change, dx ->
+                    change.consume()
+                    drag = ((drag ?: 0f) + dx).coerceIn(0f, size.width.toFloat())
+                }
+            }
+            .semantics { contentDescription = "Taśma, dotknij albo przeciągnij, aby przewinąć" },
     ) {
         val bar = 3.dp.toPx()
-        val pitch = 5.dp.toPx()
-        val now = positionMs().toFloat() / total * size.width
+        val pitch = if (modern) 6.dp.toPx() else 5.dp.toPx()
+        val now = drag ?: (positionMs().toFloat() / total * size.width)
         val bounds = parts.runningFold(0L) { a, p -> a + p.first }
         var x = 0f
         var part = 0
@@ -363,20 +403,20 @@ fun TapeStrip(
                 (peaks[i].toInt() and 0xFF) / 255f
             }
             val h = (level * size.height * 0.9f).coerceAtLeast(3.dp.toPx())
-            drawRect(if (x < now) Deck.Vfd else Color(0xFF2B5F56), Offset(x, (size.height - h) / 2), Size(bar, h))
+            drawRoundRect(if (x < now) done else todo, Offset(x, (size.height - h) / 2), Size(bar, h), CornerRadius(if (modern) bar / 2 else 0f))
             x += pitch
         }
         bounds.drop(1).dropLast(1).forEach { b ->
             val at = b.toFloat() / total * size.width
-            drawRect(Deck.Glass, Offset(at - 2.5.dp.toPx(), 0f), Size(5.dp.toPx(), size.height))
-            drawLine(Deck.Vfd.copy(alpha = 0.7f), Offset(at, 4.dp.toPx()), Offset(at, size.height - 4.dp.toPx()), 1.dp.toPx())
+            drawRect(gap, Offset(at - 2.5.dp.toPx(), 0f), Size(5.dp.toPx(), size.height))
+            drawLine(done.copy(alpha = 0.7f), Offset(at, 4.dp.toPx()), Offset(at, size.height - 4.dp.toPx()), 1.dp.toPx())
         }
         marks.forEach { m ->
             val at = m.toFloat() / total * size.width
             val s = 5.dp.toPx()
-            drawPath(Path().apply { moveTo(at - s, 0f); lineTo(at + s, 0f); lineTo(at, s * 1.4f); close() }, Deck.Rec)
+            drawPath(Path().apply { moveTo(at - s, 0f); lineTo(at + s, 0f); lineTo(at, s * 1.4f); close() }, if (modern) done else Deck.Rec)
         }
-        drawLine(Color.White, Offset(now, 0f), Offset(now, size.height), 2.dp.toPx())
+        drawLine(if (modern) done else Color.White, Offset(now, 0f), Offset(now, size.height), 2.dp.toPx())
     }
 }
 
@@ -399,7 +439,7 @@ fun TopBar(
     if (onBack != null) IconKey(Icons.Back, "Wstecz", onBack, tint = tint)
     Text(
         title, Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() }, color = Deck.Ink,
-        style = if (hand) Type.Hand.copy(fontSize = 28.sp, lineHeight = 31.sp) else Type.Title,
+        style = if (hand) Type.Hand.copy(fontSize = 28.sp, lineHeight = 31.sp) else if (Deck.modern && onBack == null) Type.Title.copy(fontSize = 36.sp, lineHeight = 40.sp) else Type.Title,
         maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
     actions()

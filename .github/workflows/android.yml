@@ -36,7 +36,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: dyktafon
         run: |
-          export VERSION_CODE=$((20000 + GITHUB_RUN_NUMBER))
+          export VERSION_CODE=$((21000 + GITHUB_RUN_NUMBER))
           ./gradlew :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk dyktafon.apk
       - uses: actions/upload-artifact@v4

@@ -1,8 +1,10 @@
 # Dyktafon
 
-Dyktafon na Androida w stylu wieży hi-fi z klawiszami i wskaźnikami z kaseciaka. Transkrypcja i streszczenia działają w telefonie, bez chmury, i **nigdy nie ruszają same**: robisz je od ręki albo planujesz na noc, gdy telefon się ładuje.
+Dyktafon na Androida w dwóch stylach do wyboru: wieża hi-fi z kaseciakiem albo nowoczesny, jasny lub ciemny. Transkrypcja i streszczenia działają w telefonie, bez chmury, i **nigdy nie ruszają same**: robisz je od ręki albo planujesz na noc, gdy telefon się ładuje.
 
 ![Biblioteka, kaseta, nagrywanie i plan](docs/ekrany.png)
+
+![Styl nowoczesny](docs/nowoczesny.png)
 
 Zbudowany pod Realme GT 7T (Dimensity 8400-Max, Mali-G720, 120 Hz). Działa na każdym 64-bitowym telefonie z Androidem 12 lub nowszym.
 
@@ -10,6 +12,7 @@ Zbudowany pod Realme GT 7T (Dimensity 8400-Max, Mali-G720, 120 Hz). Działa na k
 
 - **Nagrywa mało miejsca.** Opus od razu w trakcie nagrywania: ok. 11 MB na godzinę, z możliwością 7 lub 22 MB. Opcjonalnie pomija ciszę. Plik zapisuje się na bieżąco, więc awaria zabiera najwyżej ostatnią sekundę.
 - **Porządkuje.** Pudełko to przedmiot, projekt albo obszar. Kaseta to temat. Na kasecie leży dowolnie wiele nagrań. Można je zaznaczać, przenosić, wyszukiwać i cofać usunięcie.
+- **Obsługuje gesty.** Nagranie w lewo usuwa, w prawo przenosi; obie akcje zmienisz w ustawieniach. Kasetę w lewo usuwasz, w prawo przekładasz. Przeciągnięcie po fali przewija.
 - **Zna stałe terminy.** Zajęcia, wykłady i spotkania co tydzień lub co dwa tygodnie. W ich czasie podpowiada właściwe pudełko i nazywa nagranie. Nagrywanie włączasz własnoręcznie.
 - **Transkrybuje, kiedy chcesz.** „Teraz” albo „w nocy”: w wybranych godzinach, na ładowarce, z przerwą, gdy telefon się grzeje. Przerwana praca rusza od miejsca, w którym stanęła.
 - **Tekst zsynchronizowany z dźwiękiem.** Dotknięcie słowa odtwarza od niego, przytrzymanie akapitu pozwala go poprawić.

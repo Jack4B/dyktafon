@@ -1,14 +1,22 @@
 package pl.jack4b.dyktafon
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.test.core.app.ApplicationProvider
@@ -23,6 +31,7 @@ import kotlin.math.sin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -43,7 +52,9 @@ import pl.jack4b.dyktafon.data.JobState
 import pl.jack4b.dyktafon.data.JobType
 import pl.jack4b.dyktafon.data.Memo
 import pl.jack4b.dyktafon.data.RecordTarget
+import pl.jack4b.dyktafon.data.Settings
 import pl.jack4b.dyktafon.data.Slot
+import pl.jack4b.dyktafon.data.Style
 import pl.jack4b.dyktafon.data.Transcript
 import pl.jack4b.dyktafon.data.Word
 import pl.jack4b.dyktafon.ui.App
@@ -60,7 +71,9 @@ import pl.jack4b.dyktafon.ui.SlotsKey
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = DyktafonApp::class, qualifiers = "w412dp-h901dp-xhdpi")
-class ScreenshotTest {
+open class ScreenshotTest {
+    protected open val style = Style.HIFI
+    protected open val prefix = ""
     @get:Rule val rule = createComposeRule()
     private lateinit var graph: Graph
     private var biology = 0L
@@ -128,7 +141,7 @@ class ScreenshotTest {
     private fun shot(name: String) {
         // Baza i rozpakowywanie tekstów pracują na innych wątkach.
         repeat(6) { rule.waitForIdle(); Thread.sleep(60) }
-        captureScreenRoboImage("build/outputs/roborazzi/$name.png")
+        captureScreenRoboImage("build/outputs/roborazzi/$prefix$name.png")
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -138,7 +151,7 @@ class ScreenshotTest {
     }
 
     @Before fun reset(): Unit = runBlocking {
-        ApplicationProvider.getApplicationContext<DyktafonApp>().graph.settings.update { pl.jack4b.dyktafon.data.Settings() }
+        ApplicationProvider.getApplicationContext<DyktafonApp>().graph.settings.update { Settings(style = style) }
     }
 
     @Before fun time() = java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Warsaw"))
@@ -179,7 +192,7 @@ class ScreenshotTest {
         rule.mainClock.autoAdvance = false
         show()
         repeat(40) { rule.mainClock.advanceTimeBy(32); if (it % 8 == 0) Thread.sleep(60) }
-        captureScreenRoboImage("build/outputs/roborazzi/07-nagrywanie.png")
+        captureScreenRoboImage("build/outputs/roborazzi/${prefix}07-nagrywanie.png")
         force(graph.recorder, Recorder::class.java, RecorderState())
     }
 
@@ -214,7 +227,91 @@ class ScreenshotTest {
 
     @Test fun nowePudelko() { seed(); show(); shot("tmp"); rule.onNodeWithText("Nowe pudełko").performClick(); shot("14-nowe-pudelko") }
 
+    private fun row(title: String): SemanticsNodeInteraction {
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(title))
+        return rule.onNodeWithText(title)
+    }
+
+    private fun drag(title: String, by: Float) = row(title).performTouchInput {
+        val step = rule.density.run { 412.dp.toPx() } * by / 10
+        down(center)
+        repeat(10) { moveBy(Offset(step, 0f)) }
+        up()
+    }
+
+    private fun onTape() = runBlocking { graph.library.dao.memosIn(cells).first().size }
+
+    @Test fun gestNagrania() {
+        seed()
+        show(CassetteKey(cells))
+        shot("tmp")
+        val before = onTape()
+        drag("Wykład 2, 21 grudnia", -0.12f)
+        shot("tmp")
+        assertEquals("krótkie przeciągnięcie nic nie robi", before, onTape())
+        drag("Wykład 2, 21 grudnia", 0.6f)
+        shot("tmp")
+        rule.onNodeWithText("Genetyka").performClick()
+        rule.waitUntil(5000) { runBlocking { graph.library.dao.memo("c2") }?.cassetteId != cells }
+        drag("Wykład 1, 16 grudnia", -0.6f)
+        rule.waitUntil(5000) { onTape() == before - 2 }
+        rule.onNodeWithText("Cofnij").performClick()
+        rule.waitUntil(5000) { onTape() == before - 1 }
+        shot("tmp")
+        row("Wykład 1, 16 grudnia").assertIsDisplayed()
+    }
+
+    @Test fun gestKasetyITerminu() {
+        seed()
+        show(SlotsKey)
+        shot("tmp")
+        drag("Remont biura", -0.6f)
+        rule.waitUntil(5000) { runBlocking { graph.library.dao.slots().first().size } == 2 }
+        rule.onNodeWithContentDescription("Wstecz").performClick()
+        shot("tmp")
+        rule.onNodeWithText("Biologia").performClick()
+        shot("tmp")
+        drag("Ekologia", -0.6f)
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Kaseta w koszu").fetchSemanticsNodes().isNotEmpty() }
+        shot("tmp")
+        rule.onAllNodesWithText("Ekologia").assertCountEquals(0)
+    }
+
+    @Test fun gestWTrakcie() {
+        seed()
+        show(CassetteKey(cells))
+        shot("tmp")
+        row("Wykład 2, 21 grudnia").performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(-rule.density.run { 18.dp.toPx() }, 0f)) }
+        }
+        shot("15-gest")
+    }
+
+    @Test fun zmianaStylu() {
+        seed()
+        show(SettingsKey)
+        shot("tmp")
+        val other = Style.entries.first { it != style }
+        rule.onNodeWithText(other.label).performClick()
+        rule.waitUntil(5000) { runBlocking { graph.settings.flow.first() }.style == other }
+        shot("16-po-zmianie")
+        assertEquals(other == Style.MODERN, pl.jack4b.dyktafon.ui.theme.Deck.modern)
+    }
+
     /** Duża czcionka systemowa nie może rozwalić układu. */
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 1.3f)
     fun duzaCzcionka() { seed(); show(); shot("20-duza-biblioteka"); rule.onNodeWithText("Biologia").performClick(); shot("21-duza-pudelko"); rule.onAllNodesWithText("Komórka i energia").onFirst().performClick(); shot("22-duza-kaseta") }
+}
+
+@Config(application = DyktafonApp::class, qualifiers = "w412dp-h901dp-notnight-xhdpi")
+class ModernScreenshotTest : ScreenshotTest() {
+    override val style = Style.MODERN
+    override val prefix = "m-"
+}
+
+@Config(application = DyktafonApp::class, qualifiers = "w412dp-h901dp-night-xhdpi")
+class ModernDarkScreenshotTest : ScreenshotTest() {
+    override val style = Style.MODERN
+    override val prefix = "d-"
 }

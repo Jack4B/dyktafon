@@ -9,7 +9,11 @@ import android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
 import android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +37,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +56,8 @@ import pl.jack4b.dyktafon.data.LlmBackend
 import pl.jack4b.dyktafon.data.Power
 import pl.jack4b.dyktafon.data.Quality
 import pl.jack4b.dyktafon.data.Settings
+import pl.jack4b.dyktafon.data.Style
+import pl.jack4b.dyktafon.data.Swipe
 import pl.jack4b.dyktafon.ui.LocalUi
 import pl.jack4b.dyktafon.ui.PlanKey
 import pl.jack4b.dyktafon.ui.SlotsKey
@@ -61,6 +72,7 @@ import pl.jack4b.dyktafon.ui.recordings
 import pl.jack4b.dyktafon.ui.size
 import pl.jack4b.dyktafon.ui.theme.Deck
 import pl.jack4b.dyktafon.ui.theme.Type
+import pl.jack4b.dyktafon.ui.theme.paletteOf
 import pl.jack4b.dyktafon.work.DownloadWorker
 
 @SuppressLint("BatteryLife") // Aplikacja instalowana poza sklepem, praca w oknie nocnym to jej główna funkcja.
@@ -72,6 +84,7 @@ fun SettingsScreen() {
     val s by graph.settings.flow.collectAsStateWithLifecycle(Settings())
     val models by graph.models.states.collectAsStateWithLifecycle()
     val trash by graph.library.dao.trash().collectAsStateWithLifecycle(emptyList())
+    var swiping by remember { mutableStateOf<String?>(null) }
     var showTrash by remember { mutableStateOf(false) }
     var download by remember { mutableStateOf<ModelSpec?>(null) }
     var remove by remember { mutableStateOf<ModelSpec?>(null) }
@@ -103,6 +116,22 @@ fun SettingsScreen() {
     Screen {
         TopBar("Ustawienia", { ui.back() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 24.dp)) {
+            Section("Wygląd")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Style.entries.forEach { style ->
+                    StyleCard(style, s.style == style, Modifier.weight(1f)) { change { it.copy(style = style) } }
+                }
+            }
+            if (Deck.modern) Text("Jasny albo ciemny, tak jak ustawiony jest telefon.", Modifier.padding(top = 8.dp), color = Deck.Dim, style = Type.Small)
+
+            Section("Gesty na nagraniu")
+            LinkRow("Przeciągnięcie w lewo", s.swipeLeft.label) { swiping = "left" }
+            LinkRow("Przeciągnięcie w prawo", s.swipeRight.label) { swiping = "right" }
+            Text(
+                "Na liście kaset w lewo usuwa, a w prawo przekłada do innego pudełka. Przeciągnięcie po fali przewija, a po ${if (Deck.modern) "liczniku" else "kasecie"} zmienia nagranie.",
+                color = Deck.Dim, style = Type.Small,
+            )
+
             Section("Modele w telefonie")
             Text("Wszystko liczy się na miejscu. Internet jest potrzebny tylko do pobrania.", color = Deck.Dim, style = Type.Small)
             Spacer(Modifier.height(8.dp))
@@ -176,6 +205,12 @@ fun SettingsScreen() {
         }
     }
 
+    swiping?.let { side ->
+        MenuSheet(
+            if (side == "left") "W lewo" else "W prawo",
+            Swipe.entries.map { w -> MenuItem(w.label) { change { if (side == "left") it.copy(swipeLeft = w) else it.copy(swipeRight = w) } } },
+        ) { swiping = null }
+    }
     download?.let { spec ->
         Sheet("Pobrać przez dane komórkowe?", { download = null }) {
             Text("Model waży ${size(spec.totalBytes)}. Możesz też poczekać na Wi-Fi, pobieranie ruszy wtedy samo.", color = Deck.Dim, style = Type.Body)
@@ -213,6 +248,37 @@ fun SettingsScreen() {
     }
 }
 
+/** Miniatura rysowana barwami danego stylu, więc pokazuje to, co się wybiera. */
+@Composable
+private fun StyleCard(style: Style, on: Boolean, modifier: Modifier, onClick: () -> Unit) = Column(
+    modifier.selectable(on, role = Role.RadioButton, onClick = onClick), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+) {
+    val p = paletteOf(style, isSystemInDarkTheme())
+    val corner = if (style == Style.MODERN) 26.dp else 8.dp
+    Canvas(
+        Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(corner)).background(p.ground)
+            .border(if (on) 3.dp else 1.dp, if (on) Deck.Vfd else Deck.Outline, RoundedCornerShape(corner)),
+    ) {
+        val u = size.width / 100f
+        val r = CornerRadius(if (p.modern) 9 * u else 1.5f * u)
+        if (p.modern) {
+            drawRoundRect(p.labels[3], Offset(9 * u, 10 * u), Size(39 * u, 34 * u), r)
+            drawRoundRect(p.labels[0], Offset(52 * u, 10 * u), Size(39 * u, 34 * u), r)
+            drawRoundRect(p.panel, Offset(9 * u, size.height - 27 * u), Size(82 * u, 18 * u), r)
+            drawRoundRect(p.rec, Offset(56 * u, size.height - 25 * u), Size(33 * u, 14 * u), CornerRadius(7 * u))
+        } else {
+            drawRoundRect(p.accentSoft, Offset(9 * u, 10 * u), Size(82 * u, 15 * u), r)
+            repeat(12) { i -> drawRect(p.accent, Offset((14 + i * 6) * u, (18 - i % 4 * 2) * u), Size(2 * u, (3 + i % 4 * 2) * u)) }
+            repeat(2) { i ->
+                drawRoundRect(p.paper, Offset(9 * u, (31 + i * 12) * u), Size(82 * u, 9 * u), r)
+                drawRect(p.labels[i * 3], Offset(9 * u, (31 + i * 12) * u), Size(12 * u, 9 * u))
+            }
+            repeat(4) { i -> drawRoundRect(if (i == 3) p.rec else Color(0xFFD5D8DA), Offset((9 + i * 21) * u, size.height - 16 * u), Size(19 * u, 13 * u), r) }
+        }
+    }
+    Text(style.label, color = if (on) Deck.Vfd else Deck.Ink, style = Type.Strong)
+}
+
 @Composable
 private fun Section(title: String) = SectionTitle(title, Modifier.padding(top = 26.dp, bottom = 8.dp))
 
@@ -226,7 +292,7 @@ private fun LinkRow(title: String, note: String, onClick: () -> Unit) = Column(
 
 @Composable
 private fun ModelRow(spec: ModelSpec, state: ModelState, onDownload: () -> Unit, onCancel: () -> Unit, onDelete: () -> Unit) = Column(
-    Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(6.dp)).background(Deck.Panel).padding(14.dp),
+    Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(if (Deck.modern) 24.dp else 6.dp)).background(Deck.Panel).padding(if (Deck.modern) 18.dp else 14.dp),
 ) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalTime
 import kotlinx.coroutines.delay
+import pl.jack4b.dyktafon.data.CassetteStats
 import pl.jack4b.dyktafon.data.JobState
 import pl.jack4b.dyktafon.data.RecordTarget
 import pl.jack4b.dyktafon.data.Settings
@@ -62,6 +63,8 @@ import pl.jack4b.dyktafon.ui.deck.KeyLook
 import pl.jack4b.dyktafon.ui.deck.PianoKey
 import pl.jack4b.dyktafon.ui.deck.Screen
 import pl.jack4b.dyktafon.ui.deck.Spine
+import pl.jack4b.dyktafon.ui.deck.SwipeAction
+import pl.jack4b.dyktafon.ui.deck.SwipeRow
 import pl.jack4b.dyktafon.ui.deck.TopBar
 import pl.jack4b.dyktafon.ui.deck.Vfd
 import pl.jack4b.dyktafon.ui.deck.VfdText
@@ -106,6 +109,7 @@ fun LibraryScreen() {
     var newBox by remember { mutableStateOf(false) }
     var newCassette by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
+    var moving by remember { mutableLongStateOf(0) }
 
     Screen {
         TopBar("Dyktafon") {
@@ -127,7 +131,7 @@ fun LibraryScreen() {
                     else -> "Transkrypcja:\ntylko ręcznie" to clock(now())
                 }
                 VfdText(text, Modifier.weight(1f).padding(end = 12.dp))
-                Digits(digits, 40)
+                if (!Deck.modern) Digits(digits, 40)
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -155,7 +159,10 @@ fun LibraryScreen() {
                 )
             }
             item(key = "new") {
-                FlatButton("Nowe pudełko", { newBox = true }, Modifier.padding(top = 34.dp).fillMaxWidth(), height = 76.dp, color = Deck.Dim)
+                FlatButton(
+                    "Nowe pudełko", { newBox = true }, Modifier.padding(top = if (Deck.modern) 0.dp else 34.dp).fillMaxWidth(),
+                    height = if (Deck.modern) 156.dp else 76.dp, color = Deck.Dim, corner = if (Deck.modern) 30.dp else 5.dp,
+                )
             }
             val free = tapes.filter { it.cassette.boxId == null }
             item(key = "loose", span = { GridItemSpan(2) }) {
@@ -165,15 +172,12 @@ fun LibraryScreen() {
                 }
             }
             items(free, key = { "c${it.cassette.id}" }, span = { GridItemSpan(2) }) {
-                Spine(
-                    it.cassette.title, "${recordings(it.memoCount)}, ${duration(it.durationMs)}, ${size(it.sizeBytes)}",
-                    it.cassette.color, { ui.open(CassetteKey(it.cassette.id)) }, Modifier.animateItem(),
-                )
+                CassetteRow(it, "${recordings(it.memoCount)}, ${duration(it.durationMs)}, ${size(it.sizeBytes)}", Modifier.animateItem()) { moving = it.cassette.id }
             }
             if (loose > 0) {
                 item(key = "unsorted", span = { GridItemSpan(2) }) {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(Deck.Panel).clickable { ui.open(CassetteKey(null)) }.padding(16.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(if (Deck.modern) 24.dp else 5.dp)).background(Deck.Panel).clickable { ui.open(CassetteKey(null)) }.padding(if (Deck.modern) 20.dp else 16.dp),
                         Arrangement.SpaceBetween,
                     ) {
                         Text("Nieposegregowane", color = Deck.Ink, style = Type.Strong)
@@ -199,9 +203,32 @@ fun LibraryScreen() {
         newCassette = false
         ui.launch { library.createCassette(title, color, null) }
     }
+    MoveCassette(moving) { moving = 0 }
     if (picking) CassettePicker("Gdzie nagrywać", target.boxId, { picking = false }) { id ->
         picking = false
         ui.launch { chosen = id?.let { library.targetFor(it) } ?: RecordTarget() }
+    }
+}
+
+/** Kaseta na półce. W lewo do kosza, w prawo do innego pudełka. */
+@Composable
+private fun CassetteRow(tape: CassetteStats, note: String, modifier: Modifier, selected: Boolean = false, onMove: () -> Unit) {
+    val ui = LocalUi.current
+    SwipeRow(
+        SwipeAction("Usuń", Icons.Trash, danger = true, removes = true) { ui.trashCassette(tape.cassette.id) },
+        SwipeAction("Przełóż", Icons.Move, run = onMove),
+        modifier,
+    ) {
+        Spine(tape.cassette.title, note, tape.cassette.color, { ui.open(CassetteKey(tape.cassette.id)) }, selected = selected, onLongClick = onMove)
+    }
+}
+
+@Composable
+private fun MoveCassette(id: Long, onClose: () -> Unit) {
+    val ui = LocalUi.current
+    if (id != 0L) BoxPicker(onClose) { to ->
+        onClose()
+        ui.launch { ui.graph.library.moveCassette(id, to) }
     }
 }
 
@@ -210,11 +237,11 @@ private fun now() = LocalTime.now().let { it.hour * 60 + it.minute }
 @Composable
 fun RecordBar(target: RecordTarget, onChange: (() -> Unit)?, onRecord: () -> Unit) = KeyBar {
     Column(
-        Modifier.weight(1.15f).height(76.dp).then(if (onChange != null) Modifier.clickable(onClickLabel = "Zmień miejsce nagrania", onClick = onChange) else Modifier).padding(horizontal = 6.dp),
+        Modifier.weight(1.15f).height(if (Deck.modern) 60.dp else 76.dp).then(if (onChange != null) Modifier.clickable(onClickLabel = "Zmień miejsce nagrania", onClick = onChange) else Modifier).padding(horizontal = if (Deck.modern) 16.dp else 6.dp),
         Arrangement.Center,
     ) {
-        Text("Nagranie trafi do", color = Deck.Dim, style = Type.Small)
-        Text(target.label, color = Deck.Ink, style = Type.Hand.copy(fontSize = 21.sp, lineHeight = 23.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text("Nagranie trafi do", color = Deck.Dim, style = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(target.label, color = Deck.Ink, style = if (Deck.modern) Type.Strong else Type.Hand.copy(fontSize = 21.sp, lineHeight = 23.sp), maxLines = if (Deck.modern) 1 else 2, overflow = TextOverflow.Ellipsis)
     }
     PianoKey("Nagraj", onRecord, icon = Icons.Record, text = "Nagraj", look = KeyLook.RECORD)
 }
@@ -240,7 +267,23 @@ fun BoxScreen(id: Long) {
         ?: RecordTarget(id, box.title, color = box.color)
 
     Screen {
-        Column(Modifier.fillMaxWidth().background(Deck.label(box.color))) {
+        if (Deck.modern) {
+            TopBar("", { ui.back() }) {
+                IconKey(Icons.Search, "Szukaj w pudełku", { ui.open(SearchKey(id)) })
+                IconKey(Icons.More, "Więcej", { menu = true })
+            }
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(34.dp)).background(Deck.label(box.color)).padding(22.dp),
+                Arrangement.spacedBy(40.dp),
+            ) {
+                val ink = Deck.onLabel(box.color)
+                Text(box.title, Modifier.semantics { heading() }, color = ink, style = Type.Title.copy(fontSize = 38.sp, lineHeight = 41.sp))
+                Text(
+                    "${cassettes(inside.size)}, ${recordings(inside.sumOf { it.memoCount })}, ${duration(inside.sumOf { it.durationMs })}, ${size(inside.sumOf { it.sizeBytes })}",
+                    color = ink, style = Type.Strong,
+                )
+            }
+        } else Column(Modifier.fillMaxWidth().background(Deck.label(box.color))) {
             // Kolor pudełka wchodzi pod pasek stanu.
             Row(Modifier.fillMaxWidth()) {
                 TopBar("", { ui.back() }, modifier = Modifier.weight(1f), tint = Deck.onLabel(box.color)) {
@@ -271,11 +314,9 @@ fun BoxScreen(id: Long) {
                 }
             }
             items(inside, key = { it.cassette.id }) {
-                Spine(
-                    it.cassette.title, "${recordings(it.memoCount)}, ${duration(it.durationMs)}", it.cassette.color,
-                    { ui.open(CassetteKey(it.cassette.id)) }, Modifier.animateItem(), selected = moving == it.cassette.id,
-                    onLongClick = { moving = it.cassette.id },
-                )
+                CassetteRow(it, "${recordings(it.memoCount)}, ${duration(it.durationMs)}", Modifier.animateItem(), selected = moving == it.cassette.id) {
+                    moving = it.cassette.id
+                }
             }
             item { FlatButton("Nowa kaseta z tematem", { adding = true }, Modifier.fillMaxWidth(), color = Deck.Dim, height = 54.dp) }
         }
@@ -307,11 +348,7 @@ fun BoxScreen(id: Long) {
     if (deleting) ConfirmDialog(
         "Usunąć pudełko?", "Kasety i nagrania zostaną, będą leżeć luzem na półce. Znikną tylko pudełko i jego stałe terminy.", "Usuń pudełko", { deleting = false },
     ) { ui.launch { library.deleteBox(id) } }
-    if (moving != 0L) BoxPicker({ moving = 0 }) { to ->
-        val cassette = moving
-        moving = 0
-        ui.launch { library.moveCassette(cassette, to) }
-    }
+    MoveCassette(moving) { moving = 0 }
 }
 
 @Composable

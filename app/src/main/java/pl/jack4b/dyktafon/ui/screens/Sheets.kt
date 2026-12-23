@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -68,7 +69,7 @@ fun Sheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.(
     onDismissRequest = onClose,
     sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
     containerColor = Deck.Panel,
-    shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+    shape = RoundedCornerShape(if (Deck.modern) 34.dp else 14.dp).copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
 ) {
     Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
         Text(title, color = Deck.Ink, style = Type.Title.copy(fontSize = 25.sp()))
@@ -87,9 +88,9 @@ fun ColorRow(selected: Int, onSelect: (Int) -> Unit) = Row(
     Deck.Labels.forEachIndexed { i, color ->
         val on = i == Math.floorMod(selected, Deck.Labels.size)
         Box(
-            Modifier.size(38.dp, 44.dp).clip(RoundedCornerShape(4.dp))
-                .then(if (on) Modifier.border(3.dp, Deck.Ink, RoundedCornerShape(4.dp)) else Modifier)
-                .padding(if (on) 5.dp else 0.dp).clip(RoundedCornerShape(3.dp)).background(color)
+            Modifier.size(38.dp, if (Deck.modern) 38.dp else 44.dp).clip(RoundedCornerShape(if (Deck.modern) 19.dp else 4.dp))
+                .then(if (on) Modifier.border(3.dp, Deck.Ink, RoundedCornerShape(if (Deck.modern) 19.dp else 4.dp)) else Modifier)
+                .padding(if (on) 5.dp else 0.dp).clip(RoundedCornerShape(if (Deck.modern) 19.dp else 3.dp)).background(color)
                 .clickable(role = Role.RadioButton) { onSelect(i) }
                 .semantics { contentDescription = names[i]; this.selected = on },
         )
@@ -98,7 +99,7 @@ fun ColorRow(selected: Int, onSelect: (Int) -> Unit) = Row(
 
 @Composable
 fun NameField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) = OutlinedTextField(
-    value, onChange, modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+    value, onChange, modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, shape = RoundedCornerShape(if (Deck.modern) 18.dp else 4.dp),
     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
 )
 
@@ -142,19 +143,19 @@ private fun BoxTabs(boxes: List<TapeBox>, selected: Long?, onSelect: (Long?) -> 
     boxes.forEach { b ->
         val on = b.id == selected
         Box(
-            Modifier.height(44.dp).clip(RoundedCornerShape(5.dp)).background(if (on) Deck.label(b.color) else Deck.Ground)
+            Modifier.height(44.dp).clip(RoundedCornerShape(if (Deck.modern) 22.dp else 5.dp)).background(if (on) Deck.label(b.color) else Deck.Ground)
                 .clickable(role = Role.Tab) { onSelect(b.id) }.padding(horizontal = 15.dp), Alignment.Center,
         ) { Text(b.title, color = if (on) Deck.onLabel(b.color) else Deck.Ink, style = Type.Strong) }
     }
     Box(
-        Modifier.height(44.dp).clip(RoundedCornerShape(5.dp)).background(if (selected == null) Deck.Paper else Deck.Ground)
+        Modifier.height(44.dp).clip(RoundedCornerShape(if (Deck.modern) 22.dp else 5.dp)).background(if (selected == null) Deck.Fill else Deck.Ground)
             .clickable(role = Role.Tab) { onSelect(null) }.padding(horizontal = 15.dp), Alignment.Center,
-    ) { Text(looseLabel, color = if (selected == null) Deck.OnPaper else Deck.Ink, style = Type.Strong) }
+    ) { Text(looseLabel, color = if (selected == null) Deck.OnFill else Deck.Ink, style = Type.Strong) }
 }
 
 @Composable
 private fun SlimSpine(title: String, note: String, color: Int, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(3.dp)).background(Deck.Paper).clickable(onClick = onClick),
+    Modifier.fillMaxWidth().height(if (Deck.modern) 60.dp else 54.dp).clip(RoundedCornerShape(if (Deck.modern) 20.dp else 3.dp)).background(if (Deck.modern) Deck.Raised else Deck.Paper).clickable(onClick = onClick),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Box(Modifier.width(14.dp).fillMaxHeight().background(Deck.label(color)))
@@ -221,7 +222,7 @@ fun MenuSheet(title: String, items: List<MenuItem>, onClose: () -> Unit) = Sheet
 fun TextDialog(title: String, initial: String, onClose: () -> Unit, multiline: Boolean = false, onSave: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
-        onDismissRequest = onClose, containerColor = Deck.Panel, shape = RoundedCornerShape(10.dp),
+        onDismissRequest = onClose, containerColor = Deck.Panel, shape = RoundedCornerShape(if (Deck.modern) 30.dp else 10.dp),
         title = { Text(title) },
         text = {
             OutlinedTextField(
@@ -236,7 +237,7 @@ fun TextDialog(title: String, initial: String, onClose: () -> Unit, multiline: B
 
 @Composable
 fun ConfirmDialog(title: String, text: String, action: String, onClose: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
-    onDismissRequest = onClose, containerColor = Deck.Panel, shape = RoundedCornerShape(10.dp),
+    onDismissRequest = onClose, containerColor = Deck.Panel, shape = RoundedCornerShape(if (Deck.modern) 30.dp else 10.dp),
     title = { Text(title) }, text = { Text(text) },
     confirmButton = { TextButton({ onConfirm(); onClose() }) { Text(action, color = Deck.Rec) } },
     dismissButton = { TextButton(onClose) { Text("Anuluj") } },
@@ -246,7 +247,7 @@ fun ConfirmDialog(title: String, text: String, action: String, onClose: () -> Un
 fun TimeDialog(minutes: Int, onClose: () -> Unit, onPick: (Int) -> Unit) {
     val state = rememberTimePickerState(minutes / 60, minutes % 60, is24Hour = true)
     AlertDialog(
-        onDismissRequest = onClose, containerColor = Deck.Panel, shape = RoundedCornerShape(10.dp),
+        onDismissRequest = onClose, containerColor = Deck.Panel, shape = RoundedCornerShape(if (Deck.modern) 30.dp else 10.dp),
         text = { TimePicker(state) },
         confirmButton = { TextButton({ onPick(state.hour * 60 + state.minute); onClose() }) { Text("Ustaw") } },
         dismissButton = { TextButton(onClose) { Text("Anuluj") } },
