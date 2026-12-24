@@ -25,7 +25,7 @@ suspend fun importAudio(context: Context, graph: Graph, uris: List<Uri>, cassett
             }.getOrNull()
         }?.substringBeforeLast('.') ?: "Wczytane nagranie"
         runCatching {
-            graph.importer.import(uri, name, cassetteId, graph.settings.get().quality, System.currentTimeMillis())
+            graph.importer.import(uri, name, cassetteId, graph.settings.get().quality)
         }.onSuccess { ok++ }
     }
     toast(context, if (ok == uris.size) "Wczytano: ${recordings(ok)}" else "Wczytano $ok z ${uris.size}. Reszty nie da się odczytać.")

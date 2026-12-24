@@ -29,6 +29,7 @@ object Icons {
     val Swipe = line("M3.500 9h17M16.500 5l4 4l-4 4M20.500 16h-17M7.500 12.500l-4 3.500l4 3.500")
     val Mic = line("M12 3.500a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3")
     val Box = line("M4 8h16v12H4zM6 4h12l2 4H4zM9.500 12h5")
+    val Folder = line("M3.500 19V5.500h6l2 2.500h9V19z")
     val Update = line("M12 4v11M7.500 10.500L12 15l4.500-4.500M5 20h14")
     val Trash = line("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5")
     val Move = line("M4 12h14M13 6l6 6-6 6")

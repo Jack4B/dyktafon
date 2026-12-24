@@ -17,6 +17,7 @@ Zbudowany pod Realme GT 7T (Dimensity 8400-Max, Mali-G720, 120 Hz). Działa na k
 - **Transkrybuje, kiedy chcesz.** „Teraz” albo „w nocy”: w wybranych godzinach, na ładowarce, z przerwą, gdy telefon się grzeje. Przerwana praca rusza od miejsca, w którym stanęła.
 - **Tekst zsynchronizowany z dźwiękiem.** Dotknięcie słowa odtwarza od niego, przytrzymanie akapitu pozwala go poprawić.
 - **Streszcza.** Temat, kilka zdań i lista zadań. Model zajmuje 2,5 GB i pobiera się osobno, tylko jeśli chcesz.
+- **Wczytuje z innych aplikacji.** Wskazujesz folder innego dyktafonu, a nagrania trafiają na kasetę jako małe kopie, z właściwą datą i bez powtórek. Oryginały zostają na miejscu.
 - **Nie zamyka danych.** Kopia całej biblioteki w ZIP-ie, eksport dźwięku i tekstu, import plików audio oraz archiwów oryginalnego Diktafonu.
 
 ## Technika

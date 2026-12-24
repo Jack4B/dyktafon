@@ -92,6 +92,7 @@ fun SettingsScreen() {
     val models by graph.models.states.collectAsStateWithLifecycle()
     val trash by graph.library.dao.trash().collectAsStateWithLifecycle(emptyList())
     val update by graph.updater.state.collectAsStateWithLifecycle()
+    val folders by graph.library.dao.sourceFolders().collectAsStateWithLifecycle(emptyList())
     val exempt = rememberExempt()
     SettingsPage("Ustawienia") {
         SettingsGroup.entries.forEach { group ->
@@ -99,6 +100,7 @@ fun SettingsScreen() {
                 SettingsGroup.LOOK -> Icons.Palette to s.style.label + if (s.systemColors) ", kolory systemowe" else ""
                 SettingsGroup.GESTURES -> Icons.Swipe to "W lewo: ${s.swipeLeft.label.lowercase()}, w prawo: ${s.swipeRight.label.lowercase()}"
                 SettingsGroup.RECORDING -> Icons.Mic to "${s.quality.label}, ${s.quality.hint}"
+                SettingsGroup.FOLDERS -> Icons.Folder to if (folders.isEmpty()) "Wczytaj nagrania z ich folderów" else folders.joinToString { it.name }
                 SettingsGroup.SPEECH -> Icons.Text to when {
                     models[ModelSpec.SPEECH] != ModelState.Ready -> "Pobierz model, żeby zacząć"
                     s.planEnabled -> "W nocy, ${clock(s.windowStart)}–${clock(s.windowEnd)}"
@@ -119,6 +121,7 @@ fun SettingsGroupScreen(group: SettingsGroup) = SettingsPage(group.title) {
         SettingsGroup.LOOK -> LookSettings()
         SettingsGroup.GESTURES -> GestureSettings()
         SettingsGroup.RECORDING -> RecordingSettings()
+        SettingsGroup.FOLDERS -> FolderSettings()
         SettingsGroup.SPEECH -> SpeechSettings()
         SettingsGroup.PHONE -> PhoneSettings()
         SettingsGroup.BACKUP -> BackupSettings()
@@ -147,7 +150,7 @@ private fun GroupRow(icon: ImageVector, title: String, note: String, highlight: 
     Icon(icon, null, Modifier.size(26.dp), Deck.Vfd)
     Column(Modifier.weight(1f)) {
         Text(title, color = Deck.Ink, style = Type.Strong)
-        Text(note, color = if (highlight) Deck.Vfd else Deck.Dim, style = Type.Small)
+        Text(note, color = if (highlight) Deck.Vfd else Deck.Dim, style = Type.Small, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -398,7 +401,7 @@ private fun StyleCard(style: Style, on: Boolean, system: Boolean, modifier: Modi
 private fun Section(title: String) = SectionTitle(title, Modifier.padding(top = 26.dp, bottom = 8.dp))
 
 @Composable
-private fun LinkRow(title: String, note: String, onClick: () -> Unit) = Column(
+internal fun LinkRow(title: String, note: String, onClick: () -> Unit) = Column(
     Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 11.dp),
 ) {
     Text(title, color = Deck.Ink, style = Type.Strong)

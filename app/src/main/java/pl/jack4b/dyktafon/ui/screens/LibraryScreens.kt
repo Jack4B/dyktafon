@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalTime
 import kotlinx.coroutines.delay
@@ -107,6 +108,10 @@ fun LibraryScreen() {
     LaunchedEffect(Unit) {
         // Prosto z magazynu: stan ekranu zaczyna od wartości domyślnych, a tu liczy się wybór użytkownika.
         if (ui.graph.settings.get().checkUpdates) ui.graph.updater.checkQuietly()
+    }
+    LifecycleResumeEffect(Unit) {
+        ui.graph.folders.checkQuietly()
+        onPauseOrDispose { }
     }
     val suggested = rememberTarget(tapes, slots)
     var chosen by remember { mutableStateOf<RecordTarget?>(null) }

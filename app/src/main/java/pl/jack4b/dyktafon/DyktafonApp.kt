@@ -22,8 +22,10 @@ import pl.jack4b.dyktafon.data.Library
 import pl.jack4b.dyktafon.data.LlmBackend
 import pl.jack4b.dyktafon.data.SettingsStore
 import pl.jack4b.dyktafon.data.TapeDatabase
+import pl.jack4b.dyktafon.work.FolderImport
 import pl.jack4b.dyktafon.work.Processing
 import pl.jack4b.dyktafon.work.Updater
+import pl.jack4b.dyktafon.work.recordedAt
 
 /** Ręcznie złożone zależności: jedna aplikacja, jeden moduł, nie potrzeba do tego frameworka. */
 class Graph(context: Context) {
@@ -47,6 +49,11 @@ class Graph(context: Context) {
     val player = TapePlayer(context, library, scope)
     val importer = AudioImporter(context, library)
     val backup = Backup(library)
+    val folders = FolderImport(context, library, scope, { recorder.state.value.active }) { audio, cassetteId ->
+        importer.import(audio.uri, audio.title, cassetteId, settings.get().quality, audio.memoId, follow = false) { length ->
+            recordedAt(audio.name, audio.modified, length, System.currentTimeMillis())
+        }
+    }
     val updater = Updater(context, scope, { recorder.state.value.active })
 
     fun onStart() = scope.launch {
@@ -80,6 +87,7 @@ object Notifications {
     const val PROCESSING = "processing"
     const val RECORDING_ID = 1
     const val PROCESSING_ID = 2
+    const val IMPORT_ID = 3
     const val DOWNLOAD_ID = 10
 
     fun createChannels(context: Context) {

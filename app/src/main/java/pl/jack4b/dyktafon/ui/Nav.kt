@@ -29,7 +29,7 @@ import pl.jack4b.dyktafon.data.RecordTarget
 @Serializable data object SettingsKey : NavKey
 
 enum class SettingsGroup(val title: String) {
-    LOOK("Wygląd"), GESTURES("Gesty"), RECORDING("Nagrywanie"), SPEECH("Transkrypcja"),
+    LOOK("Wygląd"), GESTURES("Gesty"), RECORDING("Nagrywanie"), FOLDERS("Inne aplikacje"), SPEECH("Transkrypcja"),
     PHONE("Praca w tle"), BACKUP("Kopia i kosz"), ABOUT("Aktualizacje"),
 }
 

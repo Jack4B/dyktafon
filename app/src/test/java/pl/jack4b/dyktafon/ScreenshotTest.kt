@@ -244,6 +244,28 @@ open class ScreenshotTest {
         rule.onNodeWithText("Ustawienia").assertIsDisplayed()
     }
 
+    @Test fun folderyInnychAplikacji() {
+        seed()
+        FakeDocuments.install(
+            (1..24).map { FakeDocuments.Doc("Nagrania z zegarka/Notatka $it.m4a", "audio/mp4", 9_400_000L + it, 1_760_000_000_000 + it) } +
+                FakeDocuments.Doc("Standard Recordings/x.txt", "text/plain", 1, 1),
+        )
+        val id = runBlocking {
+            graph.folders.add(FakeDocuments.tree("Standard Recordings"))
+            graph.folders.add(FakeDocuments.tree("Nagrania z zegarka"))
+        }
+        show(SettingsGroupKey(SettingsGroup.FOLDERS))
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Do wczytania: 24 nagrania, 226 MB").fetchSemanticsNodes().isNotEmpty() }
+        shot("33-foldery")
+        rule.onNodeWithText("Nagrania z zegarka").performClick()
+        shot("34-folder")
+        rule.onNodeWithText("Wczytuj nowe po otwarciu").performClick()
+        rule.waitUntil(5000) { runBlocking { graph.library.dao.sourceFolder(id) }!!.auto }
+        rule.onNodeWithText("Odłącz folder").performClick()
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Nagrania z zegarka").fetchSemanticsNodes().isEmpty() }
+        assertEquals(1, runBlocking { graph.library.dao.sourceFolders().first() }.size)
+    }
+
     @Test fun koloryZTapety() {
         seed()
         show(SettingsGroupKey(SettingsGroup.LOOK))
@@ -258,18 +280,18 @@ open class ScreenshotTest {
     @Test fun aktualizacja() {
         seed()
         // Zajęte sprawdzanie blokuje prawdziwe zapytanie do sieci.
-        val release = Release("2.3.0", "- Widżet z przyciskiem nagrywania.\n- Szybsze wyszukiwanie w tekstach.", "", 27_600_000, "")
+        val release = Release("2.4.0", "- Widżet z przyciskiem nagrywania.\n- Szybsze wyszukiwanie w tekstach.", "", 27_600_000, "")
         force(graph.updater, Updater::class.java, UpdateState(release, checking = true))
         show()
         shot("17-nowa-wersja")
-        rule.onNodeWithText("Nowa wersja 2.3.0").performClick()
+        rule.onNodeWithText("Nowa wersja 2.4.0").performClick()
         shot("18-aktualizacja")
         force(graph.updater, Updater::class.java, UpdateState(release, progress = 0.4f))
         rule.onNodeWithText("Anuluj pobieranie, 40%").assertIsDisplayed()
         force(graph.updater, Updater::class.java, UpdateState(release, checking = true))
         rule.waitForIdle()
         rule.onNodeWithText("Pomiń tę wersję").performClick()
-        rule.waitUntil(5000) { rule.onAllNodesWithText("Nowa wersja 2.3.0").fetchSemanticsNodes().isEmpty() }
+        rule.waitUntil(5000) { rule.onAllNodesWithText("Nowa wersja 2.4.0").fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithContentDescription("Ustawienia").performClick()
         shot("tmp")
         rule.onNodeWithText("Aktualizacje").performScrollTo().performClick()

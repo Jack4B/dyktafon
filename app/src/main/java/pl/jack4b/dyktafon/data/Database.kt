@@ -1,5 +1,6 @@
 package pl.jack4b.dyktafon.data
 
+import androidx.room.AutoMigration
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
@@ -119,6 +120,25 @@ data class Slot(
     /** Przy cyklu dwutygodniowym: parzystość tygodnia, w którym termin wypada. */
     val weekParity: Int = 0,
 )
+
+/** Folder innej aplikacji, z którego wczytujemy kopie nagrań. */
+@Entity(tableName = "source_folder", indices = [Index("uri", unique = true)])
+data class SourceFolder(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val uri: String,
+    val name: String,
+    /** null = kaseta o nazwie folderu powstanie przy pierwszym wczytaniu. */
+    val cassetteId: Long? = null,
+    /** Nowe pliki wczytują się po otwarciu aplikacji. */
+    val auto: Boolean = false,
+)
+
+/** Plik już obsłużony. Dzięki temu nagranie skasowane w bibliotece nie wraca z folderu. */
+@Entity(
+    tableName = "source_file", primaryKeys = ["folderId", "memoId"],
+    foreignKeys = [ForeignKey(entity = SourceFolder::class, parentColumns = ["id"], childColumns = ["folderId"], onDelete = ForeignKey.CASCADE)],
+)
+data class SourceFile(val folderId: Long, val memoId: String, val failed: Boolean)
 
 data class CassetteStats(
     @Embedded val cassette: Cassette,
@@ -330,11 +350,45 @@ interface TapeDao {
 
     @Query("DELETE FROM slot WHERE boxId = :boxId")
     suspend fun deleteSlotsOf(boxId: Long)
+
+    // Foldery innych aplikacji
+    @Query("SELECT * FROM source_folder ORDER BY id")
+    fun sourceFolders(): Flow<List<SourceFolder>>
+
+    @Query("SELECT * FROM source_folder WHERE id = :id")
+    suspend fun sourceFolder(id: Long): SourceFolder?
+
+    @Insert suspend fun insert(folder: SourceFolder): Long
+
+    @Query("UPDATE source_folder SET cassetteId = :cassetteId WHERE id = :id")
+    suspend fun setSourceCassette(id: Long, cassetteId: Long?)
+
+    @Query("UPDATE source_folder SET auto = :auto WHERE id = :id")
+    suspend fun setSourceAuto(id: Long, auto: Boolean)
+
+    @Query("DELETE FROM source_folder WHERE id = :id")
+    suspend fun deleteSourceFolder(id: Long)
+
+    @Query("SELECT * FROM source_file")
+    suspend fun sourceFiles(): List<SourceFile>
+
+    /** Folder odłączony w trakcie wczytywania nie ma już gdzie zapisać wpisu. */
+    @Transaction
+    suspend fun insert(file: SourceFile) {
+        if (sourceFolder(file.folderId) != null) put(file)
+    }
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(file: SourceFile)
+
+    @Query("SELECT id FROM memo")
+    suspend fun memoIds(): List<String>
 }
 
 @Database(
-    entities = [Box::class, Cassette::class, Memo::class, Job::class, JobPart::class, Slot::class],
-    version = 1,
+    entities = [Box::class, Cassette::class, Memo::class, Job::class, JobPart::class, Slot::class, SourceFolder::class, SourceFile::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class TapeDatabase : RoomDatabase() {
     abstract fun dao(): TapeDao

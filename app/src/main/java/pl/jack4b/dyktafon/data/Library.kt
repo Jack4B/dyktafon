@@ -137,11 +137,12 @@ class Library(
         return target.copy(cassetteId = id, cassetteTitle = title)
     }
 
-    suspend fun addMemo(memo: Memo) {
+    /** [follow] = false: następne nagranie zostaje przy dotychczasowej kasecie. */
+    suspend fun addMemo(memo: Memo, follow: Boolean = true) {
         dao.insert(memo)
         memo.cassetteId?.let { id ->
             dao.touchCassette(id, clock())
-            settings.update { it.copy(lastCassetteId = id) }
+            if (follow) settings.update { it.copy(lastCassetteId = id) }
         }
     }
 
