@@ -68,6 +68,7 @@ class TapePlayer(
                 speed = p.playbackParameters.speed,
             )
         }
+        applyTone()
         // Zegar pozycji tyka tylko w czasie odtwarzania.
         if (p.isPlaying && ticker?.isActive != true) {
             ticker = scope.launch {
@@ -79,25 +80,66 @@ class TapePlayer(
         }
     }
 
+    /** Playlista razem z plikami, które naprawdę grają. */
+    private var tape: List<Memo> = emptyList()
+    private var album = ""
+
+    /** Porównanie z oryginałem: bez odszumiania i korektora. */
+    private var original = false
+
+    private fun source(m: Memo) = if (original) library.audioFile(m) else library.playedFile(m)
+
+    private fun applyTone() {
+        LiveTone.tone = if (original) null else tape.firstOrNull { it.id == _state.value.memoId }?.sound
+    }
+
     fun play(memos: List<Memo>, startId: String, positionMs: Long = 0, album: String = "") = scope.launch {
         if (memos.isEmpty()) return@launch
         val c = connect()
         val ids = memos.map { it.id }
         val index = ids.indexOf(startId).coerceAtLeast(0)
-        if (_state.value.queue != ids || c.mediaItemCount != ids.size) {
+        val same = _state.value.queue == ids && c.mediaItemCount == ids.size && tape.map(::source) == memos.map(::source)
+        tape = memos
+        this@TapePlayer.album = album
+        if (same) {
+            c.seekTo(index, positionMs)
+            if (c.playbackState == Player.STATE_IDLE) c.prepare()
+        } else {
             c.setMediaItems(memos.map { it.toItem(album) }, index, positionMs)
             _state.update { it.copy(queue = ids, error = null) }
             c.prepare()
-        } else {
-            c.seekTo(index, positionMs)
-            if (c.playbackState == Player.STATE_IDLE) c.prepare()
         }
+        LiveTone.tone = if (original) null else memos[index].sound
         c.play()
+    }
+
+    /** Nagranie dostało nową barwę albo odszumioną kopię. Granie idzie dalej z tego samego miejsca. */
+    fun refresh(memo: Memo) = scope.launch {
+        val i = tape.indexOfFirst { it.id == memo.id }
+        if (i < 0) return@launch
+        val before = source(tape[i])
+        tape = tape.toMutableList().also { it[i] = memo }
+        if (source(memo) != before) reload()
+        applyTone()
+    }
+
+    fun compare(withOriginal: Boolean) = scope.launch {
+        if (original == withOriginal) return@launch
+        val before = tape.map(::source)
+        original = withOriginal
+        if (tape.map(::source) != before) reload()
+        applyTone()
+    }
+
+    private fun reload() = withController {
+        if (it.mediaItemCount == 0) return@withController
+        it.setMediaItems(tape.map { m -> m.toItem(album) }, it.currentMediaItemIndex, it.currentPosition)
+        it.prepare()
     }
 
     private fun Memo.toItem(album: String) = MediaItem.Builder()
         .setMediaId(id)
-        .setUri(Uri.fromFile(library.audioFile(this)))
+        .setUri(Uri.fromFile(source(this)))
         .setMediaMetadata(MediaMetadata.Builder().setTitle(title).setArtist(album).build())
         .build()
 

@@ -51,7 +51,9 @@ import pl.jack4b.dyktafon.ui.screens.RecordScreen
 import pl.jack4b.dyktafon.ui.screens.SearchScreen
 import pl.jack4b.dyktafon.ui.screens.SettingsGroupScreen
 import pl.jack4b.dyktafon.ui.screens.SettingsScreen
+import pl.jack4b.dyktafon.ui.screens.ShelfScreen
 import pl.jack4b.dyktafon.ui.screens.SlotsScreen
+import pl.jack4b.dyktafon.ui.screens.TodayScreen
 import pl.jack4b.dyktafon.ui.theme.Deck
 import pl.jack4b.dyktafon.ui.theme.DyktafonTheme
 
@@ -137,7 +139,8 @@ private fun Main(graph: Graph, recordRequests: Int, stack: NavBackStack<NavKey>)
                     fadeIn(tween(160)) togetherWith (slideOutHorizontally(tween(220)) { it / 5 } + fadeOut(tween(140)))
                 },
                 entryProvider = entryProvider {
-                    entry<LibraryKey> { LibraryScreen() }
+                    entry<LibraryKey> { if (Deck.modern) TodayScreen() else LibraryScreen() }
+                    entry<BoxesKey> { if (Deck.modern) ShelfScreen() else LibraryScreen() }
                     entry<BoxKey> { BoxScreen(it.id) }
                     entry<CassetteKey> { CassetteScreen(it.id, it.memoId) }
                     entry<RecordKey> { RecordScreen() }
@@ -148,7 +151,7 @@ private fun Main(graph: Graph, recordRequests: Int, stack: NavBackStack<NavKey>)
                     entry<SettingsGroupKey> { SettingsGroupScreen(it.group) }
                 },
             )
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp)) {
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (Deck.modern) 132.dp else 92.dp)) {
                 Snackbar(
                     it, shape = RoundedCornerShape(if (Deck.modern) 26.dp else 4.dp),
                     containerColor = Deck.Fill, contentColor = Deck.OnFill, actionColor = Deck.palette.onFillAccent,

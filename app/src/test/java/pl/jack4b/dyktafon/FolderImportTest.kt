@@ -163,8 +163,8 @@ class FolderImportTest {
         db.close()
     }
 
-    @Test fun `biblioteka z poprzedniej wersji otwiera sie bez strat`() = runBlocking {
-        val schema = JSONObject(File("schemas/pl.jack4b.dyktafon.data.TapeDatabase/1.json").readText()).getJSONObject("database")
+    @Test fun `biblioteka z poprzedniej wersji otwiera sie bez strat`() = (1..2).forEach { version -> runBlocking {
+        val schema = JSONObject(File("schemas/pl.jack4b.dyktafon.data.TapeDatabase/$version.json").readText()).getJSONObject("database")
         val file = context.getDatabasePath("old.db").apply { parentFile!!.mkdirs(); delete() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
             val entities = schema.getJSONArray("entities")
@@ -176,13 +176,14 @@ class FolderImportTest {
             val setup = schema.getJSONArray("setupQueries")
             for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
             db.execSQL("INSERT INTO memo (id, cassetteId, title, createdAt, durationMs, fileName, sizeBytes, peaks, marksMs, searchText) VALUES ('m1', NULL, 'Stare', 1, 2, 'm1.ogg', 3, x'', '', 'tekst')")
-            db.version = 1
+            db.version = version
         }
         val db = Room.databaseBuilder(context, TapeDatabase::class.java, "old.db").build()
         assertEquals("Stare", db.dao().allMemos().single().title)
+        assertNull(db.dao().allMemos().single().sound)
         assertTrue(db.dao().sourceFolders().first().isEmpty())
         db.close()
-    }
+    } }
 
     @Test fun `data nagrania i rodzaj pliku`() {
         val zone = ZoneId.of("Europe/Warsaw")

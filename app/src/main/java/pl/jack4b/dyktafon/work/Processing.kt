@@ -59,7 +59,7 @@ class Processing(
 
     /** Ustawia WorkManagera i budzik zgodnie z kolejką i planem. Bezpieczne do wołania wielokrotnie. */
     suspend fun kick() {
-        val waiting = dao.queue().first().filter { it.job.state != JobState.FAILED && models.isReady(it.job.type.model) }
+        val waiting = dao.queue().first().filter { it.job.state != JobState.FAILED && models.canRun(it.job.type) }
         if (waiting.any { it.job.mode == JobMode.NOW }) {
             work.enqueueUniqueWork(
                 "now",
@@ -108,7 +108,14 @@ class Processing(
     }
 }
 
-val JobType.model get() = if (this == JobType.TRANSCRIBE) ModelSpec.SPEECH else ModelSpec.SUMMARY
+/** Model, który trzeba najpierw pobrać; odszumianie ma swój w aplikacji. */
+val JobType.model: ModelSpec? get() = when (this) {
+    JobType.TRANSCRIBE -> ModelSpec.SPEECH
+    JobType.SUMMARIZE -> ModelSpec.SUMMARY
+    JobType.CLEAN -> null
+}
+
+fun ModelStore.canRun(type: JobType) = type.model?.let { isReady(it) } != false
 
 /** Stan telefonu w chwili pytania. */
 class PhoneState(context: Context) {

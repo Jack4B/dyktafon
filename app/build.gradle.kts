@@ -16,7 +16,7 @@ android {
         minSdk = 31
         targetSdk = 37
         // Numer rośnie razem z nazwą, a tag wydania to "v" + nazwa.
-        versionName = "2.3.0"
+        versionName = "2.4.0"
         versionCode = versionName!!.split(".").fold(0) { n, part -> n * 100 + part.toInt() }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Realme GT 7T to wyłącznie 64-bitowy ARM. Jedno ABI = APK mniejszy kilka razy.
@@ -75,6 +75,7 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.maxHeapSize = "2g"
+                it.maxParallelForks = 2
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
                 it.systemProperty("roborazzi.test.record", "true")

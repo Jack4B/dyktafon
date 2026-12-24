@@ -47,6 +47,7 @@ data class MemoManifest(
     val transcript: Transcript? = null,
     val title: String? = null,
     val marksMs: String = "",
+    val tone: String? = null,
 )
 
 /** Kopia całej biblioteki w jednym ZIP-ie: dźwięk, transkrypcje, pudełka i terminy. */
@@ -84,7 +85,7 @@ class Backup(private val library: Library) {
                         MemoManifest(
                             m.id, iso(m.createdAt), m.durationMs, m.summary,
                             "audio/${m.fileName}".takeIf { library.audioFile(m).exists() },
-                            Transcript.decode(m.transcript), m.title, m.marksMs,
+                            Transcript.decode(m.transcript), m.title, m.marksMs, m.tone,
                         )
                     },
                 )
@@ -164,7 +165,7 @@ class Backup(private val library: Library) {
                     id = id, cassetteId = cassetteId, title = memo.title ?: "Nagranie ${i + 1}",
                     createdAt = millis(memo.createdAt), durationMs = memo.durationMs, fileName = stored.name,
                     sizeBytes = stored.length(), marksMs = memo.marksMs, transcript = memo.transcript?.encode(),
-                    searchText = text, summary = memo.summary,
+                    searchText = text, summary = memo.summary, tone = memo.tone,
                 ),
             )
             if (inserted >= 0) added++

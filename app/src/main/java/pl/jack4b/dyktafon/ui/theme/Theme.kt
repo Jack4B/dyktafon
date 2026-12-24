@@ -60,30 +60,35 @@ val HifiPalette = Palette(
     whiteOn = setOf(2, 6),
 )
 
-private val modernLabels = listOf(
-    Color(0xFFFF6A4A), Color(0xFFFFC83A), Color(0xFF3D5BFF), Color(0xFF14C4AC),
-    Color(0xFFFF7AB8), Color(0xFF86DB4F), Color(0xFFA57BFF), Color(0xFFADB5C1),
-)
-
+/** „Jedna linia”: chłodny papier, atrament i kolor tylko tam, gdzie jest dźwięk. */
 val ModernLight = Palette(
     modern = true, light = true,
-    ground = Color(0xFFFFFFFF), shelf = Color(0xFFFFFFFF), panel = Color(0xFFF1F2F5), raised = Color(0xFFE3E5EA),
-    line = Color(0xFFE3E5EA), outline = Color(0xFF868D98), ink = Color(0xFF0B0C10), dim = Color(0xFF5A616B),
-    glass = Color(0xFFF1F2F5), accent = Color(0xFF2B3BFF), accentSoft = Color(0xFFE2E5FF), onAccent = Color(0xFFFFFFFF),
-    rec = Color(0xFFDF173B), onRec = Color(0xFFFFFFFF),
-    paper = Color(0xFFF1F2F5), onPaper = Color(0xFF0B0C10), onPaperDim = Color(0xFF5A616B),
-    fill = Color(0xFF0B0C10), onFill = Color(0xFFFFFFFF), onFillAccent = Color(0xFFA9B2FF),
-    labels = modernLabels, whiteOn = setOf(2),
+    ground = Color(0xFFF1F4F6), shelf = Color(0xFFF1F4F6), panel = Color(0xFFE5EBEE), raised = Color(0xFFD5DEE3),
+    line = Color(0xFFD5DEE3), outline = Color(0xFF7A8691), ink = Color(0xFF0D1218), dim = Color(0xFF56606B),
+    glass = Color(0xFFF1F4F6), accent = Color(0xFF2742D9), accentSoft = Color(0xFFDCE2FA), onAccent = Color(0xFFFFFFFF),
+    rec = Color(0xFFD9230F), onRec = Color(0xFFFFFFFF),
+    paper = Color(0xFFF1F4F6), onPaper = Color(0xFF0D1218), onPaperDim = Color(0xFF56606B),
+    fill = Color(0xFF0D1218), onFill = Color(0xFFFFFFFF), onFillAccent = Color(0xFFA9B8FF),
+    labels = listOf(
+        Color(0xFFB8410B), Color(0xFF8A5D00), Color(0xFF2742D9), Color(0xFF00796B),
+        Color(0xFFA3195B), Color(0xFF3F7510), Color(0xFF6A3CC2), Color(0xFF56636E),
+    ),
+    whiteOn = (0..7).toSet(),
 )
 
 val ModernDark = ModernLight.copy(
     light = false,
-    ground = Color(0xFF000000), shelf = Color(0xFF000000), panel = Color(0xFF16171B), raised = Color(0xFF26282E),
-    line = Color(0xFF26282E), outline = Color(0xFF6D747F), ink = Color(0xFFF6F7F9), dim = Color(0xFFA2A9B4),
-    glass = Color(0xFF16171B), accent = Color(0xFFA0AAFF), accentSoft = Color(0xFF252A52), onAccent = Color(0xFF080A20),
-    rec = Color(0xFFFF5470), onRec = Color(0xFF1F0007),
-    paper = Color(0xFF16171B), onPaper = Color(0xFFF6F7F9), onPaperDim = Color(0xFFA2A9B4),
-    fill = Color(0xFFF6F7F9), onFill = Color(0xFF0B0C10), onFillAccent = Color(0xFF2B3BFF),
+    ground = Color(0xFF000000), shelf = Color(0xFF000000), panel = Color(0xFF15191D), raised = Color(0xFF283037),
+    line = Color(0xFF283037), outline = Color(0xFF6E7A85), ink = Color(0xFFEEF2F5), dim = Color(0xFF9DA8B2),
+    glass = Color(0xFF000000), accent = Color(0xFF9CABFF), accentSoft = Color(0xFF1E2750), onAccent = Color(0xFF080D26),
+    rec = Color(0xFFFF4B35), onRec = Color(0xFF1C0400),
+    paper = Color(0xFF000000), onPaper = Color(0xFFEEF2F5), onPaperDim = Color(0xFF9DA8B2),
+    fill = Color(0xFFEEF2F5), onFill = Color(0xFF0D1218), onFillAccent = Color(0xFF2742D9),
+    labels = listOf(
+        Color(0xFFFF9A6B), Color(0xFFE3B94A), Color(0xFF93A5FF), Color(0xFF4FCBB6),
+        Color(0xFFFF8ABA), Color(0xFF9AD266), Color(0xFFBCA0FF), Color(0xFFA9B4BE),
+    ),
+    whiteOn = emptySet(),
 )
 
 /** Bieżący styl. Stan migawkowy, więc zmiana przerysowuje także kod, który czyta kolory dopiero przy rysowaniu. */
@@ -138,8 +143,8 @@ object Fonts {
 
     @OptIn(ExperimentalTextApi::class)
     val Modern = FontFamily(
-        listOf(FontWeight.Light, FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold).map {
-            Font(R.font.funnel_display, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
+        listOf(FontWeight.ExtraLight, FontWeight.Light, FontWeight.Normal, FontWeight.Medium).map {
+            Font(R.font.geologica, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
         },
     )
 }
@@ -156,11 +161,15 @@ object Type {
     private val hifiDisplay = TextStyle(fontFamily = Fonts.Display, fontSize = 21.sp, lineHeight = 22.sp)
     private val hifiKey = TextStyle(fontFamily = Fonts.Condensed, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 22.sp)
 
-    private val modernTitle = modern(30, 34, FontWeight.SemiBold)
-    private val modernName = modern(21, 25, FontWeight.Medium)
-    private val modernBody = modern(17, 26)
-    private val modernStrong = modern(16, 21, FontWeight.Medium)
-    private val modernSmall = modern(14, 19)
+    private val modernTitle = modern(36, 41, FontWeight.ExtraLight).copy(letterSpacing = (-1.1).sp)
+    private val modernName = modern(20, 25)
+    private val modernBody = modern(17, 28, FontWeight.Light)
+    private val modernStrong = modern(16, 21)
+    private val modernSmall = modern(14, 19, FontWeight.Light)
+    private val modernKey = modern(16, 21, FontWeight.Medium)
+
+    /** Tytuł ekranu startowego. */
+    val Huge = modern(46, 52, FontWeight.ExtraLight).copy(letterSpacing = (-1.6).sp)
 
     val Title get() = if (Deck.modern) modernTitle else hifiTitle
     val Hand get() = if (Deck.modern) modernName else hifiHand
@@ -168,10 +177,10 @@ object Type {
     val Strong get() = if (Deck.modern) modernStrong else hifiStrong
     val Small get() = if (Deck.modern) modernSmall else hifiSmall
     val Display get() = if (Deck.modern) modernStrong else hifiDisplay
-    val Key get() = if (Deck.modern) modernStrong else hifiKey
+    val Key get() = if (Deck.modern) modernKey else hifiKey
 
     /** Duży licznik w nowym stylu; równe szerokości cyfr, żeby nic nie skakało. */
-    fun clock(size: Int) = modern(size, size, FontWeight.Medium).copy(fontFeatureSettings = "tnum", letterSpacing = (-size / 40f).sp)
+    fun clock(size: Int) = modern(size, size, FontWeight.ExtraLight).copy(fontFeatureSettings = "tnum", letterSpacing = (-size / 28f).sp)
 }
 
 fun paletteOf(style: Style, dark: Boolean) = when {
@@ -200,10 +209,11 @@ internal fun Palette.tinted(c: ColorScheme) = copy(accent = c.primary, accentSof
 internal fun Palette.recolored(c: ColorScheme) = copy(
     // Ciemne tło zostaje czarne: na AMOLED-zie nie świeci.
     ground = if (light) c.surface else ground, shelf = if (light) c.surface else shelf,
+    glass = if (light) c.surface else ground, paper = if (light) c.surface else ground,
     panel = c.surfaceContainerHigh, raised = c.surfaceContainerHighest, line = c.outlineVariant, outline = c.outline,
     ink = c.onSurface, dim = c.onSurfaceVariant,
-    glass = c.surfaceContainerHigh, accent = c.primary, accentSoft = c.primaryContainer, onAccent = c.onPrimary,
-    paper = c.surfaceContainerHigh, onPaper = c.onSurface, onPaperDim = c.onSurfaceVariant,
+    accent = c.primary, accentSoft = c.primaryContainer, onAccent = c.onPrimary,
+    onPaper = c.onSurface, onPaperDim = c.onSurfaceVariant,
     fill = c.primary, onFill = c.onPrimary, onFillAccent = c.inversePrimary,
 )
 
@@ -237,7 +247,7 @@ fun DyktafonTheme(style: Style, systemColors: Boolean = false, content: @Composa
         typography = Typography().run {
             copy(
                 bodyLarge = Type.Body, bodyMedium = Type.Small.copy(fontSize = 15.sp, lineHeight = 21.sp), bodySmall = Type.Small,
-                titleLarge = Type.Title, headlineSmall = Type.Title.copy(fontSize = 25.sp),
+                titleLarge = Type.Title, headlineSmall = Type.Title.copy(fontSize = 25.sp, letterSpacing = 0.sp, fontWeight = if (palette.modern) FontWeight.Light else FontWeight.Bold),
                 labelLarge = Type.Strong, labelMedium = Type.Small, labelSmall = Type.Small,
             )
         },

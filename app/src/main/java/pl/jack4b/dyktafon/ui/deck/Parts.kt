@@ -86,14 +86,14 @@ import pl.jack4b.dyktafon.ui.theme.Type
 
 @Composable
 fun Vfd(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable BoxScope.() -> Unit) = Box(
-    modifier.fillMaxWidth().clip(RoundedCornerShape(if (Deck.modern) 24.dp else 6.dp)).background(Deck.Glass)
+    modifier.fillMaxWidth()
         .then(
-            if (Deck.modern) Modifier else Modifier
+            if (Deck.modern) Modifier else Modifier.clip(RoundedCornerShape(6.dp)).background(Deck.Glass)
                 .background(Brush.verticalGradient(0f to Color.Black, 0.25f to Color.Transparent))
                 .border(1.dp, Deck.Line, RoundedCornerShape(6.dp)),
         )
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-        .padding(horizontal = 16.dp, vertical = 13.dp),
+        .padding(horizontal = if (Deck.modern) 8.dp else 16.dp, vertical = if (Deck.modern) 6.dp else 13.dp),
     content = content,
 )
 
@@ -212,8 +212,7 @@ fun RowScope.PianoKey(
 /** Listwa klawiszy na dole ekranu. */
 @Composable
 fun KeyBar(modifier: Modifier = Modifier, keys: @Composable RowScope.() -> Unit) = if (Deck.modern) Row(
-    modifier.fillMaxWidth().navigationBarsPadding().padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp)
-        .clip(RoundedCornerShape(38.dp)).background(Deck.Panel).padding(8.dp),
+    modifier.fillMaxWidth().background(Deck.Ground).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
     Arrangement.spacedBy(4.dp), Alignment.CenterVertically, keys,
 ) else Column(
     modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF2A2622), Color(0xFF110F0D))))
@@ -272,7 +271,7 @@ fun FlatButton(
     val shape = RoundedCornerShape(corner)
     Box(
         modifier.defaultMinSize(minHeight = height).clip(shape)
-            .then(if (filled) Modifier.background(if (enabled) color else Deck.Raised) else Modifier.border(1.5.dp, Deck.Outline, shape))
+            .then(if (filled) Modifier.background(if (enabled) color else Deck.Raised) else Modifier.border(if (Deck.modern) 1.dp else 1.5.dp, Deck.Outline, shape))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
         Alignment.Center,
     ) {
@@ -284,8 +283,8 @@ fun FlatButton(
 }
 
 @Composable
-fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) = Row(
-    modifier.fillMaxWidth().clip(RoundedCornerShape(if (Deck.modern) 26.dp else 6.dp)).background(Deck.Panel).padding(4.dp), Arrangement.spacedBy(4.dp),
+fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, onSheet: Boolean = false) = Row(
+    modifier.fillMaxWidth().clip(RoundedCornerShape(if (Deck.modern) 26.dp else 6.dp)).background(if (onSheet) Deck.Ground else Deck.Panel).padding(4.dp), Arrangement.spacedBy(4.dp),
 ) {
     options.forEach { (value, label) ->
         val on = value == selected
@@ -308,7 +307,7 @@ fun Spine(
     selected: Boolean = false, onLongClick: (() -> Unit)? = null,
 ) {
     if (Deck.modern) {
-        return ModernSpine(title, note, colorIndex, modifier.clip(RoundedCornerShape(24.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick), selected)
+        return ModernSpine(title, note, colorIndex, modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick), selected)
     }
     val color = Deck.label(colorIndex)
     val out by animateDpAsState(if (selected) (-10).dp else 0.dp, label = "spine")
@@ -334,7 +333,7 @@ fun Spine(
 
 /** Pudełko, z którego wystają grzbiety kaset w ich prawdziwych kolorach. */
 @Composable
-fun BoxArt(title: String, note: String, colorIndex: Int, tapes: List<Int>, onClick: () -> Unit, modifier: Modifier = Modifier) = if (Deck.modern) ModernBox(title, note, colorIndex, tapes, onClick, modifier) else Column(
+fun BoxArt(title: String, note: String, colorIndex: Int, tapes: List<Int>, onClick: () -> Unit, modifier: Modifier = Modifier) = Column(
     modifier.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) {},
 ) {
     Canvas(Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 8.dp)) {
@@ -367,15 +366,16 @@ fun BoxArt(title: String, note: String, colorIndex: Int, tapes: List<Int>, onCli
 fun TapeStrip(
     parts: List<Pair<Long, ByteArray>>, positionMs: () -> Long, onSeek: (Long) -> Unit,
     marks: List<Long> = emptyList(), modifier: Modifier = Modifier,
-    done: Color = Deck.Vfd, todo: Color = lerp(Deck.Glass, Deck.Vfd, 0.36f), gap: Color = Deck.Glass,
+    done: Color = Deck.Vfd, gap: Color = Deck.Glass,
 ) {
     val modern = Deck.modern
     // Podczas przeciągania fala idzie za palcem, a dźwięk przeskakuje dopiero po puszczeniu.
     var drag by remember { mutableStateOf<Float?>(null) }
     val seek by rememberUpdatedState(onSeek)
     val total = parts.sumOf { it.first }.coerceAtLeast(1)
+    val todo = if (modern) faded(done) else lerp(gap, done, 0.36f)
     Canvas(
-        modifier.fillMaxWidth().height(if (modern) 64.dp else 40.dp)
+        modifier.fillMaxWidth().height(if (modern) 56.dp else 40.dp)
             .pointerInput(total) { detectTapGestures { seek((it.x / size.width * total).toLong()) } }
             .pointerInput(total) {
                 detectHorizontalDragGestures(
@@ -390,7 +390,7 @@ fun TapeStrip(
             .semantics { contentDescription = "Taśma, dotknij albo przeciągnij, aby przewinąć" },
     ) {
         val bar = 3.dp.toPx()
-        val pitch = if (modern) 6.dp.toPx() else 5.dp.toPx()
+        val pitch = 5.dp.toPx()
         val now = drag ?: (positionMs().toFloat() / total * size.width)
         val bounds = parts.runningFold(0L) { a, p -> a + p.first }
         var x = 0f
@@ -403,21 +403,26 @@ fun TapeStrip(
                 val i = ((t - bounds[part]).toFloat() / length.coerceAtLeast(1) * peaks.size).toInt().coerceIn(peaks.indices)
                 (peaks[i].toInt() and 0xFF) / 255f
             }
-            val h = (level * size.height * 0.9f).coerceAtLeast(3.dp.toPx())
-            drawRoundRect(if (x < now) done else todo, Offset(x, (size.height - h) / 2), Size(bar, h), CornerRadius(if (modern) bar / 2 else 0f))
+            val color = if (x < now) done else todo
+            if (modern) {
+                waveBar(x + pitch / 2, level, color)
+            } else {
+                val h = (level * size.height * 0.9f).coerceAtLeast(3.dp.toPx())
+                drawRect(color, Offset(x, (size.height - h) / 2), Size(bar, h))
+            }
             x += pitch
         }
         bounds.drop(1).dropLast(1).forEach { b ->
             val at = b.toFloat() / total * size.width
             drawRect(gap, Offset(at - 2.5.dp.toPx(), 0f), Size(5.dp.toPx(), size.height))
-            drawLine(done.copy(alpha = 0.7f), Offset(at, 4.dp.toPx()), Offset(at, size.height - 4.dp.toPx()), 1.dp.toPx())
+            if (!modern) drawLine(done.copy(alpha = 0.7f), Offset(at, 4.dp.toPx()), Offset(at, size.height - 4.dp.toPx()), 1.dp.toPx())
         }
         marks.forEach { m ->
             val at = m.toFloat() / total * size.width
             val s = 5.dp.toPx()
-            drawPath(Path().apply { moveTo(at - s, 0f); lineTo(at + s, 0f); lineTo(at, s * 1.4f); close() }, if (modern) done else Deck.Rec)
+            drawPath(Path().apply { moveTo(at - s, 0f); lineTo(at + s, 0f); lineTo(at, s * 1.4f); close() }, if (modern) Deck.Ink else Deck.Rec)
         }
-        drawLine(if (modern) done else Color.White, Offset(now, 0f), Offset(now, size.height), 2.dp.toPx())
+        if (!modern) drawLine(Color.White, Offset(now, 0f), Offset(now, size.height), 2.dp.toPx())
     }
 }
 
@@ -428,23 +433,34 @@ fun IconKey(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Mod
     modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onClick), Alignment.Center,
 ) { Icon(icon, label, Modifier.size(23.dp), tint) }
 
+/** W nowym stylu tytuł leży pod przyciskami, duży i cienki. [compact] zostawia go w jednym rzędzie z nimi. */
 @Composable
 fun TopBar(
     title: String, onBack: (() -> Unit)? = null, hand: Boolean = false, modifier: Modifier = Modifier, tint: Color = Deck.Ink,
-    actions: @Composable RowScope.() -> Unit = {},
-) = Row(
-    modifier.fillMaxWidth().statusBarsPadding().padding(start = if (onBack == null) 20.dp else 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
-        .defaultMinSize(minHeight = 48.dp),
-    verticalAlignment = Alignment.CenterVertically,
+    compact: Boolean = false, actions: @Composable RowScope.() -> Unit = {},
 ) {
-    if (onBack != null) IconKey(Icons.Back, "Wstecz", onBack, tint = tint)
-    Text(
-        title, Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() }, color = Deck.Ink,
-        style = if (hand) Type.Hand.copy(fontSize = 28.sp, lineHeight = 31.sp) else if (Deck.modern && onBack == null) Type.Title.copy(fontSize = 36.sp, lineHeight = 40.sp) else Type.Title,
-        maxLines = 1, overflow = TextOverflow.Ellipsis,
-    )
-    actions()
+    val under = Deck.modern && !compact && onBack != null
+    Column(modifier) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().padding(start = if (onBack == null) 20.dp else 8.dp, end = 8.dp, top = 8.dp, bottom = if (under) 0.dp else 8.dp)
+                .defaultMinSize(minHeight = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onBack != null) IconKey(Icons.Back, "Wstecz", onBack, tint = tint)
+            if (under) Spacer(Modifier.weight(1f)) else Text(
+                title, Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() }, color = Deck.Ink,
+                style = if (Deck.modern) Type.Hand else if (hand) Type.Hand.copy(fontSize = 28.sp, lineHeight = 31.sp) else Type.Title,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            actions()
+        }
+        if (under && title.isNotEmpty()) BigTitle(title, Modifier.padding(horizontal = 24.dp, vertical = 10.dp))
+    }
 }
+
+@Composable
+fun BigTitle(text: String, modifier: Modifier = Modifier) =
+    Text(text, modifier.semantics { heading() }, color = Deck.Ink, style = Type.Title, maxLines = 3, overflow = TextOverflow.Ellipsis)
 
 @Composable
 fun Screen(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().background(Deck.Ground)) { content() }

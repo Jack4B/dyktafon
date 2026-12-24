@@ -31,7 +31,7 @@ enum class Quality(val bitrate: Int, val label: String, val hint: String) {
 enum class LlmBackend { AUTO, GPU, CPU }
 
 /** Wygląd aplikacji: wieża hi-fi z kaseciakiem albo nowy, z kolorem kasety na całym ekranie. */
-enum class Style(val label: String) { HIFI("Wieża hi-fi"), MODERN("Nowoczesny") }
+enum class Style(val label: String) { HIFI("Wieża hi-fi"), MODERN("Jedna linia") }
 
 /** Co robi przeciągnięcie nagrania w bok. */
 enum class Swipe(val label: String) {

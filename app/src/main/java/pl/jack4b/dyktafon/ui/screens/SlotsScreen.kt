@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +42,7 @@ import pl.jack4b.dyktafon.ui.DAYS
 import pl.jack4b.dyktafon.ui.DAYS_SHORT
 import pl.jack4b.dyktafon.ui.LocalUi
 import pl.jack4b.dyktafon.ui.clock
+import pl.jack4b.dyktafon.ui.deck.Dot
 import pl.jack4b.dyktafon.ui.deck.FlatButton
 import pl.jack4b.dyktafon.ui.deck.IconKey
 import pl.jack4b.dyktafon.ui.deck.Icons
@@ -68,7 +70,7 @@ fun SlotsScreen() {
 
     Screen {
         TopBar("Stałe terminy", { ui.back() })
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = if (Deck.modern) 24.dp else 20.dp, vertical = 6.dp)) {
             item {
                 Text(
                     "Zajęcia, wykłady i spotkania, które się powtarzają. W tym czasie nagranie samo trafi do właściwego pudełka i dostanie nazwę. Nagrywanie zawsze włączasz własnoręcznie.",
@@ -109,11 +111,11 @@ fun SlotsScreen() {
 
 @Composable
 private fun SlotRow(slot: Slot, box: TapeBox?, now: Boolean, modifier: Modifier, onDelete: () -> Unit) = Row(
-    modifier.fillMaxWidth().clip(RoundedCornerShape(if (Deck.modern) 24.dp else 4.dp)).background(if (now) Deck.VfdOff else Deck.Panel).padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+    modifier.fillMaxWidth().clip(RoundedCornerShape(if (Deck.modern) 0.dp else 4.dp)).background(if (Deck.modern) Color.Transparent else if (now) Deck.VfdOff else Deck.Panel).padding(start = if (Deck.modern) 0.dp else 12.dp, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Box(Modifier.size(8.dp, 38.dp).clip(RoundedCornerShape(2.dp)).background(Deck.label(box?.color ?: 7)))
-    Spacer(Modifier.width(12.dp))
+    if (Deck.modern) Dot(box?.color ?: 7) else Box(Modifier.size(8.dp, 38.dp).clip(RoundedCornerShape(2.dp)).background(Deck.label(box?.color ?: 7)))
+    Spacer(Modifier.width(if (Deck.modern) 18.dp else 12.dp))
     Column(Modifier.weight(1f)) {
         Text(box?.title.orEmpty(), color = Deck.Ink, style = Type.Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
@@ -148,7 +150,7 @@ private fun SlotEditor(boxes: List<TapeBox>, onClose: () -> Unit, onSave: (List<
             FlatButton("Do ${clock(end)}", { picking = "end" }, Modifier.weight(1f))
         }
         NameField(place, { place = it }, "Sala albo miejsce (opcjonalnie)")
-        Segmented(listOf(0 to "Co tydzień", 1 to "Co 2, od teraz", 2 to "Co 2, od nast."), cycle, { cycle = it })
+        Segmented(listOf(0 to "Co tydzień", 1 to "Co 2, od teraz", 2 to "Co 2, od nast."), cycle, { cycle = it }, onSheet = true)
         if (end <= start) Text("Koniec musi być po początku.", color = Deck.Rec, style = Type.Small)
         FlatButton(
             "Dodaj",

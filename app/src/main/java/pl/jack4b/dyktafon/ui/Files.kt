@@ -7,6 +7,7 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import pl.jack4b.dyktafon.Graph
@@ -61,7 +62,9 @@ private fun share(context: Context, files: List<File>, mime: String) {
 
 private fun freshShareDir(context: Context) = File(context.cacheDir, "share").apply { deleteRecursively(); mkdirs() }
 
-suspend fun shareAudio(context: Context, graph: Graph, memos: List<Memo>) {
+/** Wysyła to, co słychać. [original] pomija odszumianie i korektor. */
+suspend fun shareAudio(context: Context, graph: Graph, memos: List<Memo>, original: Boolean = false) {
+    if (!original && memos.any { it.improved }) toast(context, "Przygotowuję poprawiony dźwięk…")
     val files = withContext(Dispatchers.IO) {
         val dir = freshShareDir(context)
         memos.mapIndexedNotNull { i, m ->
@@ -69,7 +72,15 @@ suspend fun shareAudio(context: Context, graph: Graph, memos: List<Memo>) {
             if (!source.exists()) return@mapIndexedNotNull null
             val base = safe(m.title)
             val target = File(dir, "$base.${source.extension}").let { if (it.exists()) File(dir, "$base ${i + 1}.${source.extension}") else it }
-            source.copyTo(target)
+            when {
+                original || !m.improved -> source.copyTo(target)
+                m.sound?.isFlat != false -> graph.library.playedFile(m).copyTo(target)
+                else -> runCatching { graph.improver.render(m, target) }.onFailure { e ->
+                    if (e is CancellationException) throw e
+                    source.copyTo(target)
+                }
+            }
+            target
         }
     }
     if (files.isNotEmpty()) share(context, files, "audio/ogg")

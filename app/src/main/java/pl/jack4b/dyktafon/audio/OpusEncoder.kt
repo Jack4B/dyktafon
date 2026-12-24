@@ -109,3 +109,32 @@ class OpusFileEncoder(private val file: File, bitrate: Int) : Closeable {
         const val FRAME = SAMPLE_RATE / 1000 * FRAME_MS
     }
 }
+
+/** Dzieli dowolne kawałki dźwięku na ramki, których wymaga koder. */
+class Framer(private val onFrame: (ShortArray) -> Unit) {
+    private val frame = ShortArray(OpusFileEncoder.FRAME)
+    private var filled = 0
+
+    fun add(pcm: FloatArray) {
+        var i = 0
+        while (i < pcm.size) {
+            val n = minOf(frame.size - filled, pcm.size - i)
+            for (k in 0 until n) frame[filled + k] = (pcm[i + k] * 32767f).toInt().coerceIn(-32768, 32767).toShort()
+            filled += n
+            i += n
+            if (filled == frame.size) emit()
+        }
+    }
+
+    /** Końcówkę krótszą niż ramka dopełnia ciszą. */
+    fun finish() {
+        if (filled == 0) return
+        frame.fill(0, filled)
+        emit()
+    }
+
+    private fun emit() {
+        onFrame(frame)
+        filled = 0
+    }
+}

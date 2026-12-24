@@ -1,10 +1,10 @@
 # Dyktafon
 
-Dyktafon na Androida w dwóch stylach do wyboru: wieża hi-fi z kaseciakiem albo nowoczesny, jasny lub ciemny. Transkrypcja i streszczenia działają w telefonie, bez chmury, i **nigdy nie ruszają same**: robisz je od ręki albo planujesz na noc, gdy telefon się ładuje.
+Dyktafon na Androida w dwóch stylach do wyboru: wieża hi-fi z kaseciakiem albo „Jedna linia”, jasna lub ciemna. Transkrypcja i streszczenia działają w telefonie, bez chmury, i **nigdy nie ruszają same**: robisz je od ręki albo planujesz na noc, gdy telefon się ładuje.
 
 ![Biblioteka, kaseta, nagrywanie i plan](docs/ekrany.png)
 
-![Styl nowoczesny](docs/nowoczesny.png)
+![Styl „Jedna linia”](docs/jedna-linia.png)
 
 Zbudowany pod Realme GT 7T (Dimensity 8400-Max, Mali-G720, 120 Hz). Działa na każdym 64-bitowym telefonie z Androidem 12 lub nowszym.
 
@@ -16,6 +16,7 @@ Zbudowany pod Realme GT 7T (Dimensity 8400-Max, Mali-G720, 120 Hz). Działa na k
 - **Zna stałe terminy.** Zajęcia, wykłady i spotkania co tydzień lub co dwa tygodnie. W ich czasie podpowiada właściwe pudełko i nazywa nagranie. Nagrywanie włączasz własnoręcznie.
 - **Transkrybuje, kiedy chcesz.** „Teraz” albo „w nocy”: w wybranych godzinach, na ładowarce, z przerwą, gdy telefon się grzeje. Przerwana praca rusza od miejsca, w którym stanęła.
 - **Tekst zsynchronizowany z dźwiękiem.** Dotknięcie słowa odtwarza od niego, przytrzymanie akapitu pozwala go poprawić.
+- **Poprawia dźwięk.** Model ścisza szum w tle o 9 dB, a korektor wycina dudnienie, podbija mowę i wyrównuje głośność. Gotowe ustawienia albo pięć suwaków, zmiany słychać od razu. Oryginał zostaje i to z niego powstaje transkrypcja.
 - **Streszcza.** Temat, kilka zdań i lista zadań. Model zajmuje 2,5 GB i pobiera się osobno, tylko jeśli chcesz.
 - **Wczytuje z innych aplikacji.** Wskazujesz folder innego dyktafonu, a nagrania trafiają na kasetę jako małe kopie, z właściwą datą i bez powtórek. Oryginały zostają na miejscu.
 - **Nie zamyka danych.** Kopia całej biblioteki w ZIP-ie, eksport dźwięku i tekstu, import plików audio oraz archiwów oryginalnego Diktafonu.
@@ -27,6 +28,7 @@ Zbudowany pod Realme GT 7T (Dimensity 8400-Max, Mali-G720, 120 Hz). Działa na k
 | Interfejs | Kotlin, Jetpack Compose, Navigation 3 |
 | Dźwięk | AudioRecord, MediaCodec Opus, własny zapis Ogg, Media3 |
 | Transkrypcja | sherpa-onnx, Parakeet TDT 0.6b v3 int8, Silero VAD, na procesorze |
+| Odszumianie | sherpa-onnx, DPDFNet-2 48 kHz, w aplikacji (10 MB) |
 | Streszczenia | LiteRT-LM, Gemma 4 E2B, na GPU lub procesorze |
 | Dane | Room, DataStore, WorkManager |
 

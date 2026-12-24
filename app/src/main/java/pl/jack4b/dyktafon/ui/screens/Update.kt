@@ -45,8 +45,8 @@ internal fun UpdateNotice(release: Release, modifier: Modifier = Modifier) {
     val skip: () -> Unit = { ui.launch { ui.graph.settings.update { it.copy(skippedVersion = release.version) } } }
     SwipeRow(SwipeAction("Pomiń", Icons.Close, removes = true, run = skip), null, modifier) {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(if (Deck.modern) 24.dp else 5.dp)).background(Deck.VfdOff)
-                .clickable { open = true }.padding(if (Deck.modern) 20.dp else 16.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(if (Deck.modern) 0.dp else 5.dp)).background(Deck.VfdOff)
+                .clickable { open = true }.padding(horizontal = if (Deck.modern) 24.dp else 16.dp, vertical = 16.dp),
             Arrangement.SpaceBetween, Alignment.CenterVertically,
         ) {
             Text("Nowa wersja ${release.version}", color = Deck.Ink, style = Type.Strong)

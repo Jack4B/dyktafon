@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,7 +14,9 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -58,6 +61,10 @@ import pl.jack4b.dyktafon.data.Slot
 import pl.jack4b.dyktafon.data.Style
 import pl.jack4b.dyktafon.data.Transcript
 import pl.jack4b.dyktafon.data.Word
+import pl.jack4b.dyktafon.audio.TonePreset
+import androidx.work.Configuration
+import androidx.work.WorkManager
+import androidx.compose.ui.test.click
 import pl.jack4b.dyktafon.ui.App
 import pl.jack4b.dyktafon.ui.BoxKey
 import pl.jack4b.dyktafon.ui.CassetteKey
@@ -166,10 +173,17 @@ open class ScreenshotTest {
         graph = ApplicationProvider.getApplicationContext<DyktafonApp>().graph
         show()
         shot("00-pusta")
-        rule.onNodeWithText("Pusta półka").assertIsDisplayed()
+        rule.onNodeWithText(if (style == Style.MODERN) "Na razie cisza" else "Pusta półka").assertIsDisplayed()
     }
 
-    @Test fun biblioteka() { seed(); show(); shot("01-biblioteka"); rule.onNodeWithText("Biologia").performClick(); shot("02-pudelko") }
+    /** W nowym stylu pudełka mają własny ekran. */
+    private fun shelf() {
+        if (style != Style.MODERN) return
+        rule.onNodeWithText("Pudełka").performClick()
+        shot("01b-pudelka")
+    }
+
+    @Test fun biblioteka() { seed(); show(); shot("01-biblioteka"); shelf(); rule.onAllNodesWithText("Biologia").onFirst().performClick(); shot("02-pudelko") }
 
     @Test fun kaseta() {
         seed()
@@ -191,15 +205,59 @@ open class ScreenshotTest {
         force(
             graph.recorder, Recorder::class.java,
             RecorderState(
-                active = true, target = RecordTarget(biology, "Biologia", cells, "Komórka i energia", 3), elapsedMs = 1_520_000,
+                active = true, target = RecordTarget(biology, "Biologia", cells, "Komórka i energia", 3, Slot(boxId = biology, day = 3, startMin = 0, endMin = 1439, place = "Aula 2")), elapsedMs = 1_520_000,
                 bytes = 4_600_000, rmsDb = -24f, peakDb = -7f, marks = listOf(1, 2),
             ),
         )
         rule.mainClock.autoAdvance = false
         show()
-        repeat(40) { rule.mainClock.advanceTimeBy(32); if (it % 8 == 0) Thread.sleep(60) }
+        // Głośność zmienia się jak przy mówieniu, żeby fala miała co rysować.
+        val voice = graph.recorder.state.value
+        repeat(170) { i ->
+            force(graph.recorder, Recorder::class.java, voice.copy(rmsDb = if (i in 70..84) -52f else -40f + 28 * abs(sin(i * 0.9f) * sin(i * 0.23f + 1))))
+            rule.mainClock.advanceTimeBy(48)
+            if (i % 8 == 0) Thread.sleep(30)
+        }
         captureScreenRoboImage("build/outputs/roborazzi/${prefix}07-nagrywanie.png")
         force(graph.recorder, Recorder::class.java, RecorderState())
+    }
+
+    @Test fun poprawDzwiek() {
+        seed()
+        // Zlecenia mają tylko trafić do kolejki: praca z modelem wymaga prawdziwego telefonu.
+        if (!WorkManager.isInitialized()) WorkManager.initialize(ApplicationProvider.getApplicationContext(), Configuration.Builder().setExecutor { }.build())
+        show(CassetteKey(cells))
+        shot("tmp")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Opcje: Wykład 2, 21 grudnia"))
+        rule.onNodeWithContentDescription("Opcje: Wykład 2, 21 grudnia").performClick()
+        shot("tmp")
+        rule.onNodeWithText("Popraw dźwięk").performClick()
+        shot("40-popraw")
+        fun memo() = runBlocking { graph.library.dao.memo("c2") }!!
+        rule.onNodeWithText("Popraw jednym dotknięciem").performClick()
+        rule.waitUntil(5000) { memo().sound == TonePreset.SPEECH.tone && runBlocking { graph.library.dao.job("c2", JobType.CLEAN) } != null }
+        rule.onNodeWithText("Zegarek").performScrollTo().performClick()
+        rule.waitUntil(5000) { memo().sound == TonePreset.WATCH.tone }
+        rule.onNodeWithContentDescription("Wyrazistość, 3 kHz").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(9f) }
+        rule.waitUntil(5000) { memo().sound?.clarity == 9 }
+        assertEquals(TonePreset.WATCH.tone.copy(clarity = 9), memo().sound)
+        shot("41-korektor")
+        rule.onNodeWithText("Wyłączony").performScrollTo().performClick()
+        rule.waitUntil(5000) { memo().tone == null }
+    }
+
+    /** Fala na liście odtwarza, dotknięcie obok otwiera nagranie. */
+    @Test fun ostatnie() {
+        if (style != Style.MODERN) return
+        seed()
+        runBlocking { jobs() }
+        force(graph.player, TapePlayer::class.java, PlayerState(queue = listOf("p1"), memoId = "p1", positionMs = 70_000))
+        show()
+        shot("42-lista-gra")
+        rule.onNodeWithText("Nagranie 1, 20 grudnia").performTouchInput { click(Offset(width * 0.3f, height * 0.16f)) }
+        shot("43-po-otwarciu")
+        rule.onNodeWithContentDescription("Opcje: Nagranie 1, 20 grudnia").assertIsDisplayed()
     }
 
     @Test fun plan() {
@@ -298,7 +356,7 @@ open class ScreenshotTest {
         shot("19-ustawienia-wersja")
     }
 
-    @Test fun nowePudelko() { seed(); show(); shot("tmp"); rule.onNodeWithText("Nowe pudełko").performClick(); shot("14-nowe-pudelko") }
+    @Test fun nowePudelko() { seed(); show(); shot("tmp"); shelf(); rule.onNodeWithText("Nowe pudełko").performClick(); shot("14-nowe-pudelko") }
 
     private fun row(title: String): SemanticsNodeInteraction {
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(title))
@@ -342,7 +400,8 @@ open class ScreenshotTest {
         rule.waitUntil(5000) { runBlocking { graph.library.dao.slots().first().size } == 2 }
         rule.onNodeWithContentDescription("Wstecz").performClick()
         shot("tmp")
-        rule.onNodeWithText("Biologia").performClick()
+        shelf()
+        rule.onAllNodesWithText("Biologia").onFirst().performClick()
         shot("tmp")
         drag("Ekologia", -0.6f)
         rule.waitUntil(5000) { rule.onAllNodesWithText("Kaseta w koszu").fetchSemanticsNodes().isNotEmpty() }
@@ -374,7 +433,7 @@ open class ScreenshotTest {
 
     /** Duża czcionka systemowa nie może rozwalić układu. */
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 1.3f)
-    fun duzaCzcionka() { seed(); show(); shot("20-duza-biblioteka"); rule.onNodeWithText("Biologia").performClick(); shot("21-duza-pudelko"); rule.onAllNodesWithText("Komórka i energia").onFirst().performClick(); shot("22-duza-kaseta") }
+    fun duzaCzcionka() { seed(); show(); shot("20-duza-biblioteka"); shelf(); rule.onAllNodesWithText("Biologia").onFirst().performClick(); shot("21-duza-pudelko"); rule.onAllNodesWithText("Komórka i energia").onFirst().performClick(); shot("22-duza-kaseta") }
 }
 
 @Config(application = DyktafonApp::class, qualifiers = "w412dp-h901dp-notnight-xhdpi")

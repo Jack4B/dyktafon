@@ -5,7 +5,6 @@ import android.net.Uri
 import java.io.File
 import java.io.IOException
 import java.util.UUID
-import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import pl.jack4b.dyktafon.data.Library
@@ -24,22 +23,11 @@ class AudioImporter(private val context: Context, private val library: Library) 
             val peaks = PeakCollector()
             val encoder = OpusFileEncoder(target, quality.bitrate)
             try {
-                val frame = ShortArray(OpusFileEncoder.FRAME)
-                var filled = 0
-                AudioDecoder.decode(context, uri, OpusFileEncoder.SAMPLE_RATE) { pcm ->
-                    var i = 0
-                    while (i < pcm.size) {
-                        val n = min(frame.size - filled, pcm.size - i)
-                        for (k in 0 until n) frame[filled + k] = (pcm[i + k] * 32767f).toInt().coerceIn(-32768, 32767).toShort()
-                        filled += n
-                        i += n
-                        if (filled == frame.size) {
-                            encoder.encode(frame)
-                            peaks.add(frame)
-                            filled = 0
-                        }
-                    }
+                val framer = Framer {
+                    encoder.encode(it)
+                    peaks.add(it)
                 }
+                AudioDecoder.decode(context, uri, OpusFileEncoder.SAMPLE_RATE, framer::add)
                 encoder.close()
                 if (target.length() == 0L) throw IOException("Plik nie zawiera dźwięku")
             } catch (e: Throwable) {

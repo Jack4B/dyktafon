@@ -16,6 +16,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
+import pl.jack4b.dyktafon.audio.Tone
 
 /** Pudełko: jeden przedmiot, projekt albo obszar życia. */
 @Entity(tableName = "box")
@@ -60,20 +61,26 @@ data class Memo(
     val searchText: String = "",
     val summary: String? = null,
     val deletedAt: Long? = null,
+    /** Odszumiona kopia w katalogu nagrań. Transkrypcja jej nie używa. */
+    val cleanName: String? = null,
+    /** Zapisany [Tone] korektora. */
+    val tone: String? = null,
 ) {
+    val sound: Tone? get() = Tone.decode(tone)
+    val improved: Boolean get() = cleanName != null || sound?.isFlat == false
     val marks: List<Long> get() = marksMs.split(',').mapNotNull { it.toLongOrNull() }
 
     override fun equals(other: Any?) =
         other is Memo && id == other.id && cassetteId == other.cassetteId && title == other.title &&
             transcript.contentEquals(other.transcript) && summary == other.summary &&
             durationMs == other.durationMs && sizeBytes == other.sizeBytes &&
-            marksMs == other.marksMs && deletedAt == other.deletedAt &&
+            marksMs == other.marksMs && cleanName == other.cleanName && tone == other.tone && deletedAt == other.deletedAt &&
             peaks.contentEquals(other.peaks)
 
     override fun hashCode() = id.hashCode()
 }
 
-enum class JobType { TRANSCRIBE, SUMMARIZE }
+enum class JobType { TRANSCRIBE, SUMMARIZE, CLEAN }
 
 /** NOW startuje od razu, WINDOW czeka na okno z planu. */
 enum class JobMode { NOW, WINDOW }
@@ -147,6 +154,21 @@ data class CassetteStats(
     val sizeBytes: Long,
 )
 
+/** Nagranie na liście ostatnich: bez tekstu, który potrafi ważyć megabajty. */
+class RecentMemo(
+    val id: String,
+    val cassetteId: Long?,
+    val title: String,
+    val createdAt: Long,
+    val durationMs: Long,
+    val peaks: ByteArray,
+    val hasText: Boolean,
+    val hasSummary: Boolean,
+    val cassetteTitle: String?,
+    val color: Int?,
+    val boxTitle: String?,
+)
+
 data class QueueItem(
     @Embedded val job: Job,
     val memoTitle: String,
@@ -209,6 +231,24 @@ interface TapeDao {
            ORDER BY m.createdAt""",
     )
     suspend fun memosInBox(boxId: Long): List<Memo>
+
+    @Query(
+        """SELECT m.id, m.cassetteId, m.title, m.createdAt, m.durationMs, m.peaks,
+           m.transcript IS NOT NULL AS hasText, m.summary IS NOT NULL AS hasSummary,
+           c.title AS cassetteTitle, c.color AS color, b.title AS boxTitle
+           FROM memo m LEFT JOIN cassette c ON c.id = m.cassetteId LEFT JOIN box b ON b.id = c.boxId
+           WHERE m.deletedAt IS NULL ORDER BY m.createdAt DESC LIMIT :limit""",
+    )
+    fun recent(limit: Int): Flow<List<RecentMemo>>
+
+    @Query("SELECT * FROM memo WHERE id = :id")
+    fun watch(id: String): Flow<Memo?>
+
+    @Query("UPDATE memo SET cleanName = :name WHERE id = :id")
+    suspend fun setClean(id: String, name: String?): Int
+
+    @Query("UPDATE memo SET tone = :tone WHERE id = :id")
+    suspend fun setTone(id: String, tone: String?)
 
     @Query("SELECT COUNT(*) FROM memo WHERE cassetteId IS NULL AND deletedAt IS NULL")
     fun looseCount(): Flow<Int>
@@ -387,8 +427,8 @@ interface TapeDao {
 
 @Database(
     entities = [Box::class, Cassette::class, Memo::class, Job::class, JobPart::class, Slot::class, SourceFolder::class, SourceFile::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class TapeDatabase : RoomDatabase() {
     abstract fun dao(): TapeDao

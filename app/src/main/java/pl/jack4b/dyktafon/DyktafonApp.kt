@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import pl.jack4b.dyktafon.ai.ModelStore
 import pl.jack4b.dyktafon.audio.AudioImporter
+import pl.jack4b.dyktafon.audio.Improver
 import pl.jack4b.dyktafon.audio.Recorder
 import pl.jack4b.dyktafon.audio.TapePlayer
 import pl.jack4b.dyktafon.data.Backup
@@ -48,6 +49,7 @@ class Graph(context: Context) {
     }
     val player = TapePlayer(context, library, scope)
     val importer = AudioImporter(context, library)
+    val improver = Improver(context, library, settings)
     val backup = Backup(library)
     val folders = FolderImport(context, library, scope, { recorder.state.value.active }) { audio, cassetteId ->
         importer.import(audio.uri, audio.title, cassetteId, settings.get().quality, audio.memoId, follow = false) { length ->
@@ -64,6 +66,7 @@ class Graph(context: Context) {
             )
         }
         library.dao.releaseRunning()
+        library.audioDir.listFiles { f -> f.name.endsWith(Improver.TEMP) }?.forEach { it.delete() }
         library.purgeTrash()
         recorder.recover()
         processing.kick()

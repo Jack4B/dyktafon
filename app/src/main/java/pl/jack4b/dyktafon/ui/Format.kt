@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
+import pl.jack4b.dyktafon.data.JobType
 import pl.jack4b.dyktafon.data.PL
 import pl.jack4b.dyktafon.data.Slot
 
@@ -48,6 +49,9 @@ fun date(ms: Long, today: LocalDate = LocalDate.now()): String {
     }
 }
 
+/** Dzień bez godziny: „dziś”, „wczoraj”, „21 grudnia”. */
+fun day(ms: Long, today: LocalDate = LocalDate.now()): String = date(ms, today).let { if (it.startsWith("dziś")) it else it.substringBefore(',') }
+
 val DAYS = listOf("poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela")
 val DAYS_SHORT = listOf("pn", "wt", "śr", "cz", "pt", "sb", "nd")
 
@@ -62,4 +66,10 @@ fun estimate(audioMs: Long, speed: Float): String? {
         minutes < 60 -> "ok. $minutes min"
         else -> "ok. ${minutes / 60} h ${minutes % 60} min"
     }
+}
+
+fun JobType.verb() = when (this) {
+    JobType.TRANSCRIBE -> "transkrypcja"
+    JobType.SUMMARIZE -> "streszczenie"
+    JobType.CLEAN -> "odszumianie"
 }

@@ -28,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import pl.jack4b.dyktafon.ai.downloadTo
+import pl.jack4b.dyktafon.audio.TonePreset
 import pl.jack4b.dyktafon.data.Backup
 import pl.jack4b.dyktafon.data.Job
 import pl.jack4b.dyktafon.data.JobMode
@@ -106,6 +107,32 @@ class LibraryTest {
         lib.purgeTrash()
         assertNull(dao.memo("m1"))
         assertFalse(lib.audioFile(m).exists())
+    }
+
+    @Test fun `poprawiony dzwiek to kopia obok oryginalu`() = runBlocking {
+        val m = memo("m1", null)
+        assertFalse(m.improved)
+        File(lib.audioDir, "m1-clean.ogg").writeText("czyste")
+        dao.setClean("m1", "m1-clean.ogg")
+        dao.setTone("m1", TonePreset.WATCH.tone.encode())
+        val improved = dao.memo("m1")!!
+        assertTrue(improved.improved)
+        assertEquals("słychać poprawiony", "czyste", lib.playedFile(improved).readText())
+        assertEquals("transkrypcja czyta oryginał", "dane", lib.audioFile(improved).readText())
+
+        val zip = ByteArrayOutputStream().also { Backup(lib).export(it) }.toByteArray()
+        val other = library("inne")
+        Backup(other).import(ByteArrayInputStream(zip))
+        val restored = other.dao.allMemos().single()
+        assertEquals("korektor wraca z kopii", TonePreset.WATCH.tone, restored.sound)
+        assertEquals("dane", other.playedFile(restored).readText())
+
+        lib.dropClean(improved)
+        assertEquals("dane", lib.playedFile(dao.memo("m1")!!).readText())
+        File(lib.audioDir, "m1-clean.ogg").writeText("czyste")
+        dao.setClean("m1", "m1-clean.ogg")
+        lib.eraseMemos(listOf(dao.memo("m1")!!))
+        assertTrue("kasowanie zabiera obie wersje", lib.audioDir.list()!!.isEmpty())
     }
 
     @Test fun `staly termin wskazuje pudelko i nazywa nagrania`() = runBlocking {

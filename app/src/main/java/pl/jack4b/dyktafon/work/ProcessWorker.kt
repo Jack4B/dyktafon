@@ -12,6 +12,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import java.time.ZonedDateTime
+import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlinx.coroutines.CancellationException
@@ -60,7 +61,7 @@ class ProcessWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         }
         val notification: Notification = NotificationCompat.Builder(applicationContext, Notifications.PROCESSING)
             .setSmallIcon(R.drawable.ic_stat_tape)
-            .setContentTitle("Transkrypcja")
+            .setContentTitle("Dyktafon pracuje")
             .setContentText(text)
             .setOngoing(true)
             .setSilent(true)
@@ -121,7 +122,7 @@ class ProcessWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         while (true) {
             checkGate(mode)
             val job = dao.nextJob(JobMode.NOW) ?: (if (mode == JobMode.WINDOW) dao.nextJob(JobMode.WINDOW) else null) ?: return
-            if (!graph.models.isReady(job.type.model)) {
+            if (!graph.models.canRun(job.type)) {
                 dao.setJobState(job.id, JobState.FAILED, "Najpierw pobierz model w ustawieniach")
                 continue
             }
@@ -130,6 +131,7 @@ class ProcessWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 when (job.type) {
                     JobType.TRANSCRIBE -> transcribe(job, power)
                     JobType.SUMMARIZE -> summarize(job)
+                    JobType.CLEAN -> clean(job)
                 }
             } catch (e: JobGone) {
                 // Usunięte przez użytkownika w trakcie.
@@ -188,7 +190,7 @@ class ProcessWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 s.copy(measuredSpeed = if (s.measuredSpeed == 0f) speed else s.measuredSpeed * 0.7f + speed * 0.3f)
             }
         }
-        if (graph.settings.get().autoSummary && graph.models.isReady(JobType.SUMMARIZE.model) && words.size > 40) {
+        if (graph.settings.get().autoSummary && graph.models.canRun(JobType.SUMMARIZE) && words.size > 40) {
             dao.insert(Job(memoId = memo.id, type = JobType.SUMMARIZE, mode = job.mode, createdAt = System.currentTimeMillis()))
         }
     }
@@ -204,6 +206,21 @@ class ProcessWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         if (dao.job(job.id) == null) throw JobGone()
         dao.setSummary(memo.id, summary.encode())
         dao.deleteJob(job.id)
+    }
+
+    private suspend fun clean(job: Job) {
+        val memo = dao.memo(job.memoId) ?: return dao.deleteJob(job.id)
+        show("Odszumiam: ${memo.title}")
+        val name = graph.improver.clean(memo) { doneMs ->
+            val live = dao.job(job.id) ?: throw JobGone()
+            dao.setJobProgress(job.id, doneMs)
+            show("Odszumiam: ${memo.title}, ${doneMs * 100 / memo.durationMs.coerceAtLeast(1)}%")
+            checkGate(live.mode)
+        }
+        // Nagranie mogło w międzyczasie zniknąć z kosza.
+        if (dao.setClean(memo.id, name) == 0) File(graph.library.audioDir, name).delete()
+        dao.deleteJob(job.id)
+        dao.memo(memo.id)?.let { graph.player.refresh(it) }
     }
 
     companion object {

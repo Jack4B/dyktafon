@@ -77,7 +77,7 @@ fun SwipeRow(toLeft: SwipeAction?, toRight: SwipeAction?, modifier: Modifier = M
     val right by rememberUpdatedState(toRight)
     val armed by remember { derivedStateOf { swipeTriggered(offset, width) } }
     val side by remember { derivedStateOf { if (offset < 0) -1 else if (offset > 0) 1 else 0 } }
-    val shape = RoundedCornerShape(if (Deck.modern) 24.dp else 4.dp)
+    val shape = RoundedCornerShape(if (Deck.modern) 0.dp else 4.dp)
 
     Box(
         modifier.fillMaxWidth().onSizeChanged { width = it.width }

@@ -24,11 +24,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.preferredFrameRate
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.time.LocalTime
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.jack4b.dyktafon.audio.RecorderState
 import pl.jack4b.dyktafon.data.Settings
+import pl.jack4b.dyktafon.data.Slot
 import pl.jack4b.dyktafon.ui.LocalUi
 import pl.jack4b.dyktafon.ui.counter
 import pl.jack4b.dyktafon.ui.deck.CassetteArt
@@ -36,11 +41,11 @@ import pl.jack4b.dyktafon.ui.deck.Digits
 import pl.jack4b.dyktafon.ui.deck.Icons
 import pl.jack4b.dyktafon.ui.deck.KeyBar
 import pl.jack4b.dyktafon.ui.deck.KeyLook
+import pl.jack4b.dyktafon.ui.deck.LiveLine
 import pl.jack4b.dyktafon.ui.deck.PianoKey
 import pl.jack4b.dyktafon.ui.deck.Screen
 import pl.jack4b.dyktafon.ui.deck.Vfd
 import pl.jack4b.dyktafon.ui.deck.VfdText
-import pl.jack4b.dyktafon.ui.deck.VoiceOrb
 import pl.jack4b.dyktafon.ui.deck.VuMeter
 import pl.jack4b.dyktafon.ui.deck.rememberReelAngle
 import pl.jack4b.dyktafon.ui.duration
@@ -120,39 +125,45 @@ fun RecordScreen() {
     }
 }
 
-/** Nowy styl: kula w kolorze kasety faluje od głosu, a w niej płynie czas. */
+/** Nowy styl: fala wychodzi z czerwonej kropki, a przed nią czeka cisza. */
 @Composable
 private fun ModernRecord(s: RecorderState, settings: Settings) {
     val recorder = LocalUi.current.graph.recorder
-    val color = Deck.label(s.target.color)
     Screen {
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 24.dp, vertical = 18.dp)) {
+            Text(s.target.cassetteTitle ?: "Nieposegregowane", Modifier.semantics { heading() }, color = Deck.Ink, style = Type.Hand.copy(fontSize = 22.sp))
             Text(
-                if (s.paused) "Pauza" else if (s.silent) "Czekam na głos" else "Nagrywam",
-                color = if (s.paused) Deck.Dim else Deck.Rec, style = Type.Strong,
+                listOfNotNull(
+                    if (s.paused) "pauza" else if (s.silent) "czekam na głos" else "nagrywam", s.target.boxTitle, s.target.slot?.place?.takeIf { it.isNotEmpty() },
+                ).joinToString(", "),
+                color = Deck.Dim, style = Type.Small,
             )
-            Text(s.target.cassetteTitle ?: "Nieposegregowane", color = Deck.Ink, style = Type.Title)
-            s.target.boxTitle?.let { Text(it, color = Deck.Dim, style = Type.Body) }
         }
-        Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-            VoiceOrb(
-                if (s.paused) Deck.label(7) else color, { if (s.silent) 0f else (s.rmsDb + 50) / 38 }, !s.paused,
-                Modifier.fillMaxSize().preferredFrameRate(60f),
-            )
-            Digits(counter(s.elapsedMs), if (s.elapsedMs >= 3_600_000) 56 else 80, color = Deck.onLabel(if (s.paused) 7 else s.target.color))
-        }
-        Text(
-            listOfNotNull(
-                size(s.bytes), "Opus ${settings.quality.bitrate / 1000} kb/s",
-                "bez ciszy ${duration(s.skippedMs)}".takeIf { settings.skipSilence },
-                plural(s.marks.size, "znacznik", "znaczniki", "znaczników").takeIf { s.marks.isNotEmpty() },
-            ).joinToString(", "),
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), color = Deck.Dim, style = Type.Strong, textAlign = TextAlign.Center,
+        LiveLine(
+            if (s.paused) Deck.Dim else Deck.label(s.target.color), { if (s.silent) 0f else (s.rmsDb + 52) / 40 }, !s.paused,
+            Modifier.weight(1f).preferredFrameRate(60f),
         )
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            Digits(counter(s.elapsedMs), if (s.elapsedMs >= 3_600_000) 72 else 100)
+            Text(
+                listOfNotNull(
+                    size(s.bytes), left(s.target.slot),
+                    "bez ciszy ${duration(s.skippedMs)}".takeIf { settings.skipSilence },
+                    plural(s.marks.size, "znacznik", "znaczniki", "znaczników").takeIf { s.marks.isNotEmpty() },
+                ).joinToString(", "),
+                Modifier.padding(top = 4.dp, bottom = 22.dp), color = Deck.Dim, style = Type.Small,
+            )
+        }
         KeyBar {
-            PianoKey("Dodaj znacznik", recorder::mark, icon = Icons.Flag, enabled = !s.paused)
-            PianoKey(if (s.paused) "Wznów" else "Pauza", recorder::togglePause, icon = if (s.paused) Icons.Play else Icons.Pause, held = s.paused)
-            PianoKey("Zatrzymaj i zapisz", recorder::stop, icon = Icons.Stop, text = "Stop", look = KeyLook.RECORD, weight = 1.6f)
+            PianoKey(if (s.paused) "Wznów" else "Pauza", recorder::togglePause, icon = if (s.paused) Icons.Play else Icons.Pause, text = if (s.paused) "Wznów" else "Pauza")
+            PianoKey("Dodaj znacznik", recorder::mark, icon = Icons.Flag, text = "Zaznacz", enabled = !s.paused, weight = 1.15f)
+            PianoKey("Zatrzymaj i zapisz", recorder::stop, icon = Icons.Stop, text = "Zakończ", look = KeyLook.MAIN, weight = 1.3f)
         }
     }
+}
+
+/** Ile zostało do końca stałego terminu. */
+private fun left(slot: Slot?): String? {
+    val minutes = (slot ?: return null).endMin - LocalTime.now().let { it.hour * 60 + it.minute }
+    return if (minutes <= 0) null else if (minutes < 60) "do końca $minutes min" else "do końca ${minutes / 60} h ${minutes % 60} min"
 }

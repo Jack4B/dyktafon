@@ -40,6 +40,16 @@ class Library(
 
     fun audioFile(memo: Memo) = File(audioDir, memo.fileName)
 
+    fun cleanFile(memo: Memo): File? = memo.cleanName?.let { File(audioDir, it) }?.takeIf { it.exists() }
+
+    /** To, co słychać: odszumiona kopia, jeśli jest. */
+    fun playedFile(memo: Memo): File = cleanFile(memo) ?: audioFile(memo)
+
+    suspend fun dropClean(memo: Memo) {
+        dao.setClean(memo.id, null)
+        cleanFile(memo)?.delete()
+    }
+
     // --- pudełka
 
     suspend fun createBox(title: String, color: Int, itemName: String): Long =
@@ -94,7 +104,10 @@ class Library(
             dao.eraseMemos(ids)
             dao.eraseEmptyDeletedCassettes()
         }
-        memos.forEach { audioFile(it).delete() }
+        memos.forEach {
+            audioFile(it).delete()
+            cleanFile(it)?.delete()
+        }
     }
 
     /** Kosz trzyma nagrania 30 dni. */

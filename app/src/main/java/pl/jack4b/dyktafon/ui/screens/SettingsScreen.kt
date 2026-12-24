@@ -74,6 +74,7 @@ import pl.jack4b.dyktafon.ui.deck.Screen
 import pl.jack4b.dyktafon.ui.deck.Segmented
 import pl.jack4b.dyktafon.ui.deck.SwitchRow
 import pl.jack4b.dyktafon.ui.deck.TopBar
+import pl.jack4b.dyktafon.ui.deck.waveBar
 import pl.jack4b.dyktafon.ui.duration
 import pl.jack4b.dyktafon.ui.estimate
 import pl.jack4b.dyktafon.ui.recordings
@@ -82,6 +83,8 @@ import pl.jack4b.dyktafon.ui.theme.Deck
 import pl.jack4b.dyktafon.ui.theme.Type
 import pl.jack4b.dyktafon.ui.theme.rememberPalette
 import pl.jack4b.dyktafon.work.DownloadWorker
+import kotlin.math.abs
+import kotlin.math.sin
 
 /** Spis grup z tym, co jest w nich ustawione, żeby często nie trzeba było wchodzić głębiej. */
 @Composable
@@ -135,7 +138,7 @@ private fun SettingsPage(title: String, content: @Composable ColumnScope.() -> U
     Screen {
         TopBar(title, { ui.back() })
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(top = 12.dp, bottom = 24.dp),
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = if (Deck.modern) 24.dp else 20.dp).navigationBarsPadding().padding(top = 12.dp, bottom = 24.dp),
             content = content,
         )
     }
@@ -143,11 +146,11 @@ private fun SettingsPage(title: String, content: @Composable ColumnScope.() -> U
 
 @Composable
 private fun GroupRow(icon: ImageVector, title: String, note: String, highlight: Boolean, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(if (Deck.modern) 24.dp else 6.dp)).background(Deck.Panel)
-        .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 15.dp),
+    Modifier.fillMaxWidth().then(if (Deck.modern) Modifier else Modifier.padding(vertical = 5.dp).clip(RoundedCornerShape(6.dp)).background(Deck.Panel))
+        .clickable(onClick = onClick).padding(horizontal = if (Deck.modern) 0.dp else 18.dp, vertical = 15.dp),
     Arrangement.spacedBy(18.dp), Alignment.CenterVertically,
 ) {
-    Icon(icon, null, Modifier.size(26.dp), Deck.Vfd)
+    Icon(icon, null, Modifier.size(26.dp), if (Deck.modern) Deck.Ink else Deck.Vfd)
     Column(Modifier.weight(1f)) {
         Text(title, color = Deck.Ink, style = Type.Strong)
         Text(note, color = if (highlight) Deck.Vfd else Deck.Dim, style = Type.Small, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -361,7 +364,7 @@ private fun AboutSettings() {
     UpdateSettings(s.checkUpdates) { v -> ui.change { it.copy(checkUpdates = v) } }
 
     Text(
-        "Transkrypcja: Parakeet TDT 0.6b v3 (NVIDIA, CC BY 4.0) i sherpa-onnx. Streszczenia: Gemma 4 E2B (Google, Apache 2.0). Pomysł: Diktafon, Jaromír Janisch (MIT).",
+        "Transkrypcja: Parakeet TDT 0.6b v3 (NVIDIA, CC BY 4.0) i sherpa-onnx. Odszumianie: DPDFNet (Ceva, Apache 2.0). Streszczenia: Gemma 4 E2B (Google, Apache 2.0). Pomysł: Diktafon, Jaromír Janisch (MIT).",
         Modifier.padding(top = 24.dp), color = Deck.Dim, style = Type.Small,
     )
 }
@@ -378,12 +381,16 @@ private fun StyleCard(style: Style, on: Boolean, system: Boolean, modifier: Modi
             .border(if (on) 3.dp else 1.dp, if (on) Deck.Vfd else Deck.Outline, RoundedCornerShape(corner)),
     ) {
         val u = size.width / 100f
-        val r = CornerRadius(if (p.modern) 9 * u else 1.5f * u)
+        val r = CornerRadius(1.5f * u)
         if (p.modern) {
-            drawRoundRect(p.labels[3], Offset(9 * u, 10 * u), Size(39 * u, 34 * u), r)
-            drawRoundRect(p.labels[0], Offset(52 * u, 10 * u), Size(39 * u, 34 * u), r)
-            drawRoundRect(p.panel, Offset(9 * u, size.height - 27 * u), Size(82 * u, 18 * u), r)
-            drawRoundRect(p.rec, Offset(56 * u, size.height - 25 * u), Size(33 * u, 14 * u), CornerRadius(7 * u))
+            // Dwie fale i linia ciszy z kropką: cały styl w pigułce.
+            repeat(2) { row ->
+                repeat(25) { i -> waveBar((2 + i * 4) * u, 0.15f + 0.8f * abs(sin(i * 0.9f + row * 2) * sin(i * 0.31f + 1)), p.labels[3 - row], 15 * u, (14 + row * 19) * u) }
+            }
+            val y = size.height - 13 * u
+            drawLine(p.ink, Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx())
+            drawCircle(p.ground, 11 * u, Offset(size.width / 2, y))
+            drawCircle(p.rec, 8 * u, Offset(size.width / 2, y))
         } else {
             drawRoundRect(p.accentSoft, Offset(9 * u, 10 * u), Size(82 * u, 15 * u), r)
             repeat(12) { i -> drawRect(p.accent, Offset((14 + i * 6) * u, (18 - i % 4 * 2) * u), Size(2 * u, (3 + i % 4 * 2) * u)) }

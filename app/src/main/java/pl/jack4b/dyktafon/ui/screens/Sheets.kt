@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -57,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.jack4b.dyktafon.data.Box as TapeBox
 import pl.jack4b.dyktafon.data.Cassette
 import pl.jack4b.dyktafon.ui.LocalUi
+import pl.jack4b.dyktafon.ui.deck.Dot
 import pl.jack4b.dyktafon.ui.deck.FlatButton
 import pl.jack4b.dyktafon.ui.deck.Icons
 import pl.jack4b.dyktafon.ui.deck.SwitchRow
@@ -71,8 +73,8 @@ fun Sheet(title: String, onClose: () -> Unit, content: @Composable ColumnScope.(
     containerColor = Deck.Panel,
     shape = RoundedCornerShape(if (Deck.modern) 34.dp else 14.dp).copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
 ) {
-    Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
-        Text(title, color = Deck.Ink, style = Type.Title.copy(fontSize = 25.sp()))
+    Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = if (Deck.modern) 24.dp else 16.dp).padding(bottom = 16.dp)) {
+        Text(title, color = Deck.Ink, style = if (Deck.modern) Type.Title.copy(fontSize = 28.sp(), lineHeight = 34.sp()) else Type.Title.copy(fontSize = 25.sp()))
         Spacer(Modifier.height(12.dp))
         content()
     }
@@ -155,10 +157,10 @@ private fun BoxTabs(boxes: List<TapeBox>, selected: Long?, onSelect: (Long?) -> 
 
 @Composable
 private fun SlimSpine(title: String, note: String, color: Int, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().height(if (Deck.modern) 60.dp else 54.dp).clip(RoundedCornerShape(if (Deck.modern) 20.dp else 3.dp)).background(if (Deck.modern) Deck.Raised else Deck.Paper).clickable(onClick = onClick),
+    Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(if (Deck.modern) 27.dp else 3.dp)).background(if (Deck.modern) Color.Transparent else Deck.Paper).clickable(onClick = onClick),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Box(Modifier.width(14.dp).fillMaxHeight().background(Deck.label(color)))
+    if (Deck.modern) Dot(color, Modifier.padding(start = 0.dp)) else Box(Modifier.width(14.dp).fillMaxHeight().background(Deck.label(color)))
     Text(title, Modifier.weight(1f).padding(horizontal = 12.dp), color = Deck.OnPaper, style = Type.Hand, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(note, Modifier.padding(end = 12.dp), color = Deck.OnPaperDim, style = Type.Small)
 }

@@ -39,6 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -57,6 +62,7 @@ import pl.jack4b.dyktafon.audio.PlayerState
 import pl.jack4b.dyktafon.data.JobMode
 import pl.jack4b.dyktafon.data.JobState
 import pl.jack4b.dyktafon.data.JobType
+import pl.jack4b.dyktafon.data.Job
 import pl.jack4b.dyktafon.data.Memo
 import pl.jack4b.dyktafon.data.QueueItem
 import pl.jack4b.dyktafon.data.RecordTarget
@@ -70,6 +76,7 @@ import pl.jack4b.dyktafon.ui.SettingsGroup
 import pl.jack4b.dyktafon.ui.SettingsGroupKey
 import pl.jack4b.dyktafon.ui.counter
 import pl.jack4b.dyktafon.ui.date
+import pl.jack4b.dyktafon.ui.deck.BigTitle
 import pl.jack4b.dyktafon.ui.deck.CassetteArt
 import pl.jack4b.dyktafon.ui.deck.Digits
 import pl.jack4b.dyktafon.ui.deck.FlatButton
@@ -82,8 +89,10 @@ import pl.jack4b.dyktafon.ui.deck.Screen
 import pl.jack4b.dyktafon.ui.deck.SwipeAction
 import pl.jack4b.dyktafon.ui.deck.SwipeRow
 import pl.jack4b.dyktafon.ui.deck.TapeStrip
+import pl.jack4b.dyktafon.ui.deck.TextAction
 import pl.jack4b.dyktafon.ui.deck.TopBar
 import pl.jack4b.dyktafon.ui.deck.Vfd
+import pl.jack4b.dyktafon.ui.deck.faded
 import pl.jack4b.dyktafon.ui.deck.VfdText
 import pl.jack4b.dyktafon.ui.deck.rememberReelAngle
 import pl.jack4b.dyktafon.ui.deck.swipeToSkip
@@ -95,6 +104,7 @@ import pl.jack4b.dyktafon.ui.shareTranscripts
 import pl.jack4b.dyktafon.ui.size
 import pl.jack4b.dyktafon.ui.theme.Deck
 import pl.jack4b.dyktafon.ui.theme.Type
+import pl.jack4b.dyktafon.ui.verb
 
 @Composable
 fun CassetteScreen(id: Long?, openMemo: String?) {
@@ -108,18 +118,16 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
     val boxes by library.dao.boxes().collectAsStateWithLifecycle(emptyList())
     val queue by library.dao.queue().collectAsStateWithLifecycle(emptyList())
     val settings by graph.settings.flow.collectAsStateWithLifecycle(Settings())
-    val models by graph.models.states.collectAsStateWithLifecycle()
     val player = graph.player.state.collectAsStateWithLifecycle()
     val cassette = tapes?.firstOrNull { it.cassette.id == id }?.cassette
+    val color = if (Deck.modern) Deck.label(cassette?.color ?: 7) else Deck.Vfd
     val title = cassette?.title ?: if (id == null) "Nieposegregowane" else ""
     val box = boxes.firstOrNull { it.id == cassette?.boxId }
 
     var selected by remember { mutableStateOf(emptySet<String>()) }
     var menu by remember { mutableStateOf(false) }
-    var memoMenu by remember { mutableStateOf<Memo?>(null) }
-    var moving by remember { mutableStateOf<List<String>>(emptyList()) }
+    val actions = rememberMemoActions()
     var editing by remember { mutableStateOf(false) }
-    var rename by remember { mutableStateOf<Memo?>(null) }
     var boxing by remember { mutableStateOf(false) }
     var paragraph by remember { mutableStateOf<Pair<Memo, Int>?>(null) }
 
@@ -137,36 +145,8 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
     }
 
     fun playAt(memo: Memo, ms: Long = 0) = graph.player.play(memos, memo.id, ms, title)
-    fun request(ids: List<String>, type: JobType, mode: JobMode) {
-        val spec = if (type == JobType.TRANSCRIBE) ModelSpec.SPEECH else ModelSpec.SUMMARY
-        if (models[spec] != ModelState.Ready) {
-            ui.say("Najpierw pobierz model: ${spec.title.lowercase()}", "Pobierz") { ui.open(SettingsGroupKey(SettingsGroup.SPEECH)) }
-            return
-        }
-        ui.launch {
-            graph.processing.request(ids, type, mode)
-            if (mode == JobMode.WINDOW) ui.say("Dodano do nocnej kolejki")
-        }
-    }
-    fun trash(ids: List<String>) = ui.launch {
-        if (player.value.memoId in ids) graph.player.stop()
-        library.trashMemos(ids)
-        ui.say("Przeniesiono do kosza: ${recordings(ids.size)}", "Cofnij") { library.dao.restoreMemos(ids) }
-    }
-
-    fun swipe(what: Swipe, m: Memo): SwipeAction? = when (what) {
-        Swipe.DELETE -> SwipeAction("Usuń", Icons.Trash, danger = true, removes = true) {
-            trash(listOf(m.id))
-        }
-        Swipe.MOVE -> SwipeAction("Przenieś", Icons.Move) { moving = listOf(m.id) }
-        Swipe.SHARE -> SwipeAction("Wyślij", Icons.Share) { ui.launch { shareAudio(context, graph, listOf(m)) } }
-        // Gest nie nadpisuje gotowego tekstu: ponowna transkrypcja jest w menu nagrania.
-        Swipe.NIGHT, Swipe.NOW -> SwipeAction(if (what == Swipe.NIGHT) "W nocy" else "Transkrybuj", if (what == Swipe.NIGHT) Icons.Moon else Icons.Text) {
-            if (m.transcript != null) ui.say("To nagranie ma już tekst")
-            else request(listOf(m.id), JobType.TRANSCRIBE, if (what == Swipe.NIGHT) JobMode.WINDOW else JobMode.NOW)
-        }
-        Swipe.NONE -> null
-    }
+    val request = actions::request
+    fun swipe(what: Swipe, m: Memo) = actions.swipe(what, m.id, id, m.transcript != null)
     fun skip(by: Int) {
         val at = memos.indexOfFirst { it.id == player.value.memoId }
         memos.getOrNull(if (at < 0) 0 else at + by)?.let { playAt(it) }
@@ -178,6 +158,7 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
 
     val list = rememberLazyListState()
     var scrolled by remember { mutableStateOf(false) }
+    val scrolledPastTitle by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
     // Teksty całego semestru to megabajty: rozpakowujemy je poza wątkiem interfejsu i tylko po zmianie.
     val cache = remember { java.util.concurrent.ConcurrentHashMap<String, Pair<Memo, List<Line>>>() }
     val rows by produceState(emptyList<Line>(), memos) {
@@ -194,33 +175,14 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
 
     Screen {
         if (selected.isEmpty()) {
-            TopBar(title, { ui.back() }, hand = true) { IconKey(Icons.More, "Więcej", { menu = true }) }
+            // W nowym stylu tytuł jest pierwszym wierszem listy i wraca na pasek, gdy odjedzie.
+            TopBar(if (Deck.modern && !scrolledPastTitle) "" else title, { ui.back() }, hand = true, compact = true) { IconKey(Icons.More, "Więcej", { menu = true }) }
         } else {
-            TopBar("Zaznaczono ${selected.size}", { selected = emptySet() }) {
+            TopBar("Zaznaczono ${selected.size}", { selected = emptySet() }, compact = true) {
                 Text("Wszystkie", Modifier.clip(RoundedCornerShape(5.dp)).clickable { selected = memos.map { it.id }.toSet() }.padding(12.dp), color = Deck.Vfd, style = Type.Strong)
             }
         }
-        if (memos.isNotEmpty() && Deck.modern) {
-            val color = Deck.label(cassette?.color ?: 7)
-            val ink = Deck.onLabel(cassette?.color ?: 7)
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).clip(RoundedCornerShape(34.dp)).background(color).padding(horizontal = 22.dp, vertical = 18.dp)) {
-                Row(Modifier.fillMaxWidth().swipeToSkip({ skip(-1) }, { skip(1) }), Arrangement.SpaceBetween, Alignment.Bottom) {
-                    Digits(counter(position()), 52, color = ink)
-                    val index = memos.indexOfFirst { it.id == player.value.memoId }
-                    Text(if (index >= 0) "${index + 1} z ${memos.size}" else duration(total), color = ink, style = Type.Strong)
-                }
-                Spacer(Modifier.height(10.dp))
-                TapeStrip(
-                    memos.map { it.durationMs to it.peaks }, { position() },
-                    { ms ->
-                        val i = (starts.indexOfLast { it <= ms }).coerceIn(memos.indices)
-                        playAt(memos[i], ms - starts[i])
-                    },
-                    marks = memos.flatMapIndexed { i, m -> m.marks.map { starts[i] + it } },
-                    done = ink, todo = ink.copy(alpha = 0.32f), gap = color,
-                )
-            }
-        } else if (memos.isNotEmpty()) {
+        if (memos.isNotEmpty() && !Deck.modern) {
             Vfd(Modifier.padding(horizontal = 14.dp)) {
                 Column {
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
@@ -240,8 +202,16 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
                 }
             }
         }
-        LazyColumn(Modifier.weight(1f), list, contentPadding = PaddingValues(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 24.dp)) {
-            if (!Deck.modern) item(key = "tape") {
+        LazyColumn(Modifier.weight(1f), list, contentPadding = if (Deck.modern) PaddingValues(start = 24.dp, end = 16.dp, bottom = 24.dp) else PaddingValues(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 24.dp)) {
+            if (Deck.modern) item(key = "title") {
+                Column(Modifier.padding(top = 6.dp, bottom = 14.dp)) {
+                    BigTitle(title)
+                    if (memos.isNotEmpty()) Text(
+                        listOfNotNull(box?.title, recordings(memos.size), duration(total)).joinToString(", "),
+                        Modifier.padding(top = 6.dp), color = Deck.Dim, style = Type.Small,
+                    )
+                }
+            } else item(key = "tape") {
                 Box(Modifier.swipeToSkip({ skip(-1) }, { skip(1) }).fillMaxWidth().padding(end = 8.dp, bottom = 12.dp), Alignment.Center) {
                     CassetteArt(
                         title, cassette?.color ?: 7, Modifier.width(230.dp), note = box?.title.orEmpty(),
@@ -250,7 +220,7 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
                 }
             }
             if (loaded?.isEmpty() == true) {
-                item { Text("Tu jeszcze nic nie ma. Naciśnij czerwony klawisz i mów.", Modifier.padding(end = 8.dp), color = Deck.Dim, style = Type.Body) }
+                item { Text("Tu jeszcze nic nie ma. ${if (Deck.modern) "Dotknij czerwonej kropki" else "Naciśnij czerwony klawisz"} i mów.", Modifier.padding(end = 8.dp), color = Deck.Dim, style = Type.Body) }
             }
             itemsIndexed(rows, key = { _, r -> r.key }, contentType = { _, r -> r::class }) { _, row ->
                 when (row) {
@@ -258,24 +228,41 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
                         if (selected.isEmpty()) swipe(settings.swipeLeft, row.memo) else null,
                         if (selected.isEmpty()) swipe(settings.swipeRight, row.memo) else null,
                     ) { MemoHead(
-                        row.memo, row.memo.id in selected, selected.isNotEmpty(),
+                        row.memo, row.memo.id in selected, selected.isNotEmpty(), here && player.value.memoId == row.memo.id, color,
                         onClick = {
                             if (selected.isEmpty()) { if (player.value.memoId == row.memo.id) graph.player.toggle() else playAt(row.memo) } else selected = if (row.memo.id in selected) selected - row.memo.id else selected + row.memo.id
                         },
                         onLong = { selected = selected + row.memo.id },
-                        onMenu = { memoMenu = row.memo },
+                        onMenu = { actions.menu(row.memo) },
                     ) }
-                    is Line.Text -> Paragraph(row.segment, row.memo.id, player, { playAt(row.memo, it) }) { paragraph = row.memo to row.index }
-                    is Line.Summary -> SummaryCard(row.text)
+                    is Line.Text -> Paragraph(row.segment, row.memo.id, player, color, { playAt(row.memo, it) }) { paragraph = row.memo to row.index }
+                    is Line.Summary -> SummaryCard(row.text, color)
                     is Line.Status -> StatusRow(
                         row.memo, queue.filter { it.job.memoId == row.memo.id },
-                        { type, mode -> request(listOf(row.memo.id), type, mode) },
+                        color, { type, mode -> request(listOf(row.memo.id), type, mode) },
                         { job -> ui.launch { graph.processing.cancel(job) } },
                     )
                 }
             }
         }
         if (selected.isEmpty()) {
+            if (Deck.modern && memos.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                TapeStrip(
+                    memos.map { it.durationMs to it.peaks }, { position() },
+                    { ms ->
+                        val i = (starts.indexOfLast { it <= ms }).coerceIn(memos.indices)
+                        playAt(memos[i], ms - starts[i])
+                    },
+                    marks = memos.flatMapIndexed { i, m -> m.marks.map { starts[i] + it } }, done = color,
+                )
+                Row(Modifier.fillMaxWidth().swipeToSkip({ skip(-1) }, { skip(1) }).padding(horizontal = 24.dp, vertical = 8.dp), Arrangement.SpaceBetween) {
+                    Text(duration(position()), color = Deck.Ink, style = Type.Strong)
+                    val index = memos.indexOfFirst { it.id == player.value.memoId }
+                    if (memos.size > 1 && index >= 0) Text("${index + 1} z ${memos.size}", color = Deck.Dim, style = Type.Small)
+                    Text(duration(total), color = Deck.Dim, style = Type.Strong)
+                }
+            }
             KeyBar {
                 PianoKey("Przewiń do tyłu", { if (here) graph.player.back() }, icon = Icons.Rewind, enabled = memos.isNotEmpty())
                 PianoKey(
@@ -293,13 +280,13 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
             }
         } else {
             KeyBar {
-                PianoKey("Przenieś", { moving = selected.toList() }, text = "Przenieś", weight = 1.2f)
+                PianoKey("Przenieś", { actions.move(selected.toList(), id) }, text = "Przenieś", weight = 1.2f)
                 PianoKey("Transkrybuj w nocy", {
                     request(memos.filter { it.id in selected && it.transcript == null }.map { it.id }, JobType.TRANSCRIBE, JobMode.WINDOW)
                     selected = emptySet()
                 }, text = "W nocy")
                 PianoKey("Udostępnij", { ui.launch { shareAudio(context, graph, memos.filter { it.id in selected }); selected = emptySet() } }, text = "Wyślij")
-                PianoKey("Usuń", { trash(selected.toList()); selected = emptySet() }, text = "Usuń", look = KeyLook.RECORD)
+                PianoKey("Usuń", { actions.trash(selected.toList()); selected = emptySet() }, text = "Usuń", look = KeyLook.RECORD)
             }
         }
     }
@@ -321,22 +308,7 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
         ),
     ) { menu = false }
 
-    memoMenu?.let { m ->
-        MenuSheet(
-            m.title,
-            listOfNotNull(
-                MenuItem("Zmień nazwę") { rename = m },
-                MenuItem("Przenieś na inną kasetę") { moving = listOf(m.id) },
-                MenuItem("Wyślij dźwięk") { ui.launch { shareAudio(context, graph, listOf(m)) } },
-                MenuItem("Wyślij transkrypcję") { ui.launch { shareTranscripts(context, m.title, listOf(m)) } }.takeIf { m.transcript != null },
-                MenuItem("Streść teraz") { request(listOf(m.id), JobType.SUMMARIZE, JobMode.NOW) }.takeIf { m.searchText.isNotEmpty() },
-                MenuItem("Streść w nocy") { request(listOf(m.id), JobType.SUMMARIZE, JobMode.WINDOW) }.takeIf { m.searchText.isNotEmpty() },
-                MenuItem("Transkrybuj od nowa") { request(listOf(m.id), JobType.TRANSCRIBE, JobMode.NOW) }.takeIf { m.transcript != null },
-                MenuItem("Usuń", danger = true) { trash(listOf(m.id)) },
-            ),
-        ) { memoMenu = null }
-    }
-    rename?.let { m -> TextDialog("Nazwa nagrania", m.title, { rename = null }) { ui.launch { library.dao.renameMemo(m.id, it) } } }
+    actions.Sheets(cassette?.boxId) { selected = emptySet() }
     if (editing && cassette != null) CassetteEditor(cassette, { editing = false }) { t, c ->
         editing = false
         ui.launch { library.dao.update(cassette.copy(title = t, color = c)) }
@@ -344,15 +316,6 @@ fun CassetteScreen(id: Long?, openMemo: String?) {
     if (boxing && cassette != null) BoxPicker({ boxing = false }) {
         boxing = false
         ui.launch { library.moveCassette(cassette.id, it) }
-    }
-    if (moving.isNotEmpty()) CassettePicker("Przenieś na kasetę", cassette?.boxId, { moving = emptyList() }, exclude = id, showUnsorted = id != null) { to ->
-        val ids = moving
-        moving = emptyList()
-        selected = emptySet()
-        ui.launch {
-            library.moveMemos(ids, to)
-            ui.say("Przeniesiono: ${recordings(ids.size)}", "Cofnij") { library.moveMemos(ids, id) }
-        }
     }
     paragraph?.let { (m, i) ->
         val transcript = remember(m.id, i) { Transcript.decode(m.transcript) }
@@ -385,8 +348,11 @@ private fun rowsOf(memo: Memo): List<Line> = buildList {
 }
 
 @Composable
-private fun MemoHead(memo: Memo, checked: Boolean, selecting: Boolean, onClick: () -> Unit, onLong: () -> Unit, onMenu: () -> Unit) = Column {
-    if (Deck.modern) Spacer(Modifier.height(8.dp)) else HorizontalDivider(Modifier.padding(end = 8.dp), color = Deck.Line)
+private fun MemoHead(
+    memo: Memo, checked: Boolean, selecting: Boolean, current: Boolean, color: Color,
+    onClick: () -> Unit, onLong: () -> Unit, onMenu: () -> Unit,
+) = Column {
+    if (Deck.modern) Spacer(Modifier.height(10.dp)) else HorizontalDivider(Modifier.padding(end = 8.dp), color = Deck.Line)
     Row(
         Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLong).padding(top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -396,16 +362,33 @@ private fun MemoHead(memo: Memo, checked: Boolean, selecting: Boolean, onClick: 
             Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(memo.title, color = Deck.Ink, style = Type.Strong.copy(fontSize = 17.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("${date(memo.createdAt)}, ${duration(memo.durationMs)}, ${size(memo.sizeBytes)}", color = Deck.Dim, style = Type.Small)
+            Text(
+                memo.title, color = if (Deck.modern && current) color else Deck.Ink,
+                style = if (Deck.modern) Type.Hand.copy(fontSize = 21.sp, lineHeight = 27.sp) else Type.Strong.copy(fontSize = 17.sp), maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                listOfNotNull(date(memo.createdAt), duration(memo.durationMs), size(memo.sizeBytes), "dźwięk poprawiony".takeIf { memo.improved }).joinToString(", "),
+                color = Deck.Dim, style = Type.Small,
+            )
         }
         if (!selecting) IconKey(Icons.More, "Opcje: ${memo.title}", onMenu, tint = Deck.Dim)
     }
 }
 
 @Composable
-private fun SummaryCard(s: SummaryText) = Column(
-    Modifier.fillMaxWidth().padding(end = 8.dp, top = 4.dp, bottom = 10.dp).clip(RoundedCornerShape(if (Deck.modern) 26.dp else 3.dp)).background(Deck.Paper).padding(if (Deck.modern) 20.dp else 14.dp),
+private fun SummaryCard(s: SummaryText, color: Color) = if (Deck.modern) Column(
+    Modifier.fillMaxWidth().padding(end = 8.dp, top = 6.dp, bottom = 20.dp), Arrangement.spacedBy(8.dp),
+) {
+    if (s.title.isNotEmpty()) Text(s.title, color = color, style = Type.Strong)
+    Text(s.body, color = Deck.Ink, style = Type.Body.copy(lineHeight = 26.sp, fontWeight = FontWeight.Normal))
+    s.tasks.forEach {
+        Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.padding(top = 2.dp).size(17.dp).border(1.5.dp, color, RoundedCornerShape(5.dp)))
+            Text(it, color = color, style = Type.Strong)
+        }
+    }
+} else Column(
+    Modifier.fillMaxWidth().padding(end = 8.dp, top = 4.dp, bottom = 10.dp).clip(RoundedCornerShape(3.dp)).background(Deck.Paper).padding(14.dp),
     Arrangement.spacedBy(5.dp),
 ) {
     if (s.title.isNotEmpty()) Text(s.title, color = Deck.OnPaper, style = Type.Hand)
@@ -415,7 +398,7 @@ private fun SummaryCard(s: SummaryText) = Column(
 
 /** Akapit z podświetlonym słowem. Dotknięcie słowa odtwarza od niego, przytrzymanie poprawia tekst. */
 @Composable
-private fun Paragraph(segment: Segment, memoId: String, player: State<PlayerState>, onSeek: (Long) -> Unit, onEdit: () -> Unit) {
+private fun Paragraph(segment: Segment, memoId: String, player: State<PlayerState>, color: Color, onSeek: (Long) -> Unit, onEdit: () -> Unit) {
     val offsets = remember(segment) { segment.words.runningFold(0) { at, w -> at + w.text.length + 1 } }
     // Pozycja zmienia się kilkanaście razy na sekundę, indeks słowa dużo rzadziej.
     val active by remember(segment, memoId) {
@@ -435,7 +418,11 @@ private fun Paragraph(segment: Segment, memoId: String, player: State<PlayerStat
                 val l = layout ?: return@drawBehind
                 val word = segment.words.getOrNull(active) ?: return@drawBehind
                 val end = (offsets[active] + word.text.length).coerceAtMost(l.layoutInput.text.length)
-                if (offsets[active] < end) drawPath(l.getPathForRange(offsets[active], end), Deck.Vfd.copy(alpha = if (Deck.modern) 0.28f else 0.34f))
+                if (offsets[active] >= end) return@drawBehind
+                val path = l.getPathForRange(offsets[active], end)
+                // W nowym stylu słowo dostaje pas pod spodem, jak pociągnięcie zakreślaczem.
+                if (Deck.modern) clipRect(top = path.getBounds().let { it.bottom - it.height * 0.46f }, bottom = path.getBounds().bottom - 4.dp.toPx()) { drawPath(path, faded(color)) }
+                else drawPath(path, Deck.Vfd.copy(alpha = 0.34f))
             }
             .pointerInput(segment) {
                 detectTapGestures(onLongPress = { edit() }) { at ->
@@ -448,31 +435,44 @@ private fun Paragraph(segment: Segment, memoId: String, player: State<PlayerStat
 }
 
 @Composable
-private fun StatusRow(memo: Memo, jobs: List<QueueItem>, onRequest: (JobType, JobMode) -> Unit, onCancel: (Long) -> Unit) {
-    val item = jobs.firstOrNull()
-    if (item != null) {
-        val job = item.job
-        val what = if (job.type == JobType.TRANSCRIBE) "Transkrypcja" else "Streszczenie"
-        val text = when (job.state) {
-            JobState.RUNNING -> if (job.type == JobType.TRANSCRIBE && memo.durationMs > 0) "$what: ${(job.progressMs * 100 / memo.durationMs).coerceAtMost(100)}%" else "$what w toku"
-            JobState.FAILED -> "$what: ${job.error ?: "nie udało się"}"
-            JobState.QUEUED -> if (job.mode == JobMode.WINDOW) "$what w nocy" else "$what: czeka w kolejce"
+private fun StatusRow(memo: Memo, jobs: List<QueueItem>, color: Color, onRequest: (JobType, JobMode) -> Unit, onCancel: (Long) -> Unit) = Column {
+    jobs.forEach { JobLine(it.job, memo.durationMs, color, onRequest, onCancel) }
+    val busy = jobs.any { it.job.type == JobType.TRANSCRIBE }
+    if (memo.transcript == null && !busy) {
+        val now = { onRequest(JobType.TRANSCRIBE, JobMode.NOW) }
+        val night = { onRequest(JobType.TRANSCRIBE, JobMode.WINDOW) }
+        if (Deck.modern) Row(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(28.dp)) {
+            TextAction("Transkrybuj teraz", color, now)
+            TextAction("W nocy", Deck.Dim, night)
+        } else Row(Modifier.fillMaxWidth().padding(end = 8.dp, top = 4.dp, bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
+            FlatButton("Transkrybuj teraz", now, Modifier.weight(1f), filled = true)
+            FlatButton("Zaplanuj na noc", night, Modifier.weight(1f))
         }
-        Row(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Text(text, Modifier.weight(1f), color = if (job.state == JobState.FAILED) Deck.Rec else Deck.Vfd, style = Type.Strong)
-            if (job.state == JobState.FAILED || (job.state == JobState.QUEUED && job.mode == JobMode.WINDOW)) {
-                FlatButton(if (job.state == JobState.FAILED) "Ponów" else "Teraz", { onRequest(job.type, JobMode.NOW) }, height = 44.dp)
-            }
-            FlatButton("Anuluj", { onCancel(job.id) }, height = 44.dp)
-        }
-    } else if (memo.transcript == null) {
-        Row(Modifier.fillMaxWidth().padding(end = 8.dp, top = 4.dp, bottom = 16.dp), Arrangement.spacedBy(8.dp)) {
-            FlatButton("Transkrybuj teraz", { onRequest(JobType.TRANSCRIBE, JobMode.NOW) }, Modifier.weight(1f), filled = true)
-            FlatButton("Zaplanuj na noc", { onRequest(JobType.TRANSCRIBE, JobMode.WINDOW) }, Modifier.weight(1f))
-        }
-    } else if (memo.searchText.isEmpty()) {
+    } else if (memo.transcript != null && memo.searchText.isEmpty()) {
         Text("Nie wykryto mowy.", Modifier.padding(bottom = 14.dp), color = Deck.Dim, style = Type.Small)
     } else {
         Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun JobLine(job: Job, durationMs: Long, color: Color, onRequest: (JobType, JobMode) -> Unit, onCancel: (Long) -> Unit) {
+    val what = job.type.verb().replaceFirstChar(Char::titlecase)
+    val text = when (job.state) {
+        JobState.RUNNING -> if (job.type != JobType.SUMMARIZE && durationMs > 0) "$what: ${(job.progressMs * 100 / durationMs).coerceAtMost(100)}%" else "$what w toku"
+        JobState.FAILED -> "$what: ${job.error ?: "nie udało się"}"
+        JobState.QUEUED -> if (job.mode == JobMode.WINDOW) "$what w nocy" else "$what: czeka w kolejce"
+    }
+    val again = if (job.state == JobState.FAILED) "Ponów" else "Teraz"
+    val canStart = job.state == JobState.FAILED || (job.state == JobState.QUEUED && job.mode == JobMode.WINDOW)
+    Row(Modifier.fillMaxWidth().padding(end = 8.dp, bottom = if (Deck.modern) 2.dp else 12.dp), Arrangement.spacedBy(if (Deck.modern) 20.dp else 8.dp), Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), color = if (job.state == JobState.FAILED) Deck.Rec else color, style = Type.Strong)
+        if (Deck.modern) {
+            if (canStart) TextAction(again, Deck.Ink, { onRequest(job.type, JobMode.NOW) })
+            TextAction("Anuluj", Deck.Dim, { onCancel(job.id) })
+        } else {
+            if (canStart) FlatButton(again, { onRequest(job.type, JobMode.NOW) }, height = 44.dp)
+            FlatButton("Anuluj", { onCancel(job.id) }, height = 44.dp)
+        }
     }
 }

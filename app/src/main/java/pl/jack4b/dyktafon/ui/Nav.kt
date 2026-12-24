@@ -13,6 +13,9 @@ import pl.jack4b.dyktafon.data.RecordTarget
 
 @Serializable data object LibraryKey : NavKey
 
+/** Spis pudełek; w nowym stylu osobny ekran, w wieży to samo co biblioteka. */
+@Serializable data object BoxesKey : NavKey
+
 @Serializable data class BoxKey(val id: Long) : NavKey
 
 /** [id] = null to „Nieposegregowane”. */

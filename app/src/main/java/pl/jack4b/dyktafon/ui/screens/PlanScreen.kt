@@ -41,6 +41,7 @@ import pl.jack4b.dyktafon.ui.SettingsGroup
 import pl.jack4b.dyktafon.ui.SettingsGroupKey
 import pl.jack4b.dyktafon.ui.clock
 import pl.jack4b.dyktafon.ui.deck.Digits
+import pl.jack4b.dyktafon.ui.deck.Dot
 import pl.jack4b.dyktafon.ui.deck.FlatButton
 import pl.jack4b.dyktafon.ui.deck.IconKey
 import pl.jack4b.dyktafon.ui.deck.Icons
@@ -59,6 +60,7 @@ import pl.jack4b.dyktafon.ui.estimate
 import pl.jack4b.dyktafon.ui.recordings
 import pl.jack4b.dyktafon.ui.theme.Deck
 import pl.jack4b.dyktafon.ui.theme.Type
+import pl.jack4b.dyktafon.ui.verb
 
 @Composable
 fun PlanScreen() {
@@ -100,7 +102,7 @@ fun PlanScreen() {
                 estimate(left, s.measuredSpeed)?.let { VfdText("Czas pracy telefonu: $it") }
             }
         }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = if (Deck.modern) 24.dp else 20.dp, vertical = 14.dp)) {
             if (models[ModelSpec.SPEECH] != ModelState.Ready) {
                 item {
                     Column(
@@ -161,15 +163,15 @@ fun PlanScreen() {
 private fun QueueRow(item: QueueItem, modifier: Modifier, onCancel: () -> Unit) = Row(
     modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
-    Box(Modifier.size(8.dp, 40.dp).clip(RoundedCornerShape(2.dp)).background(Deck.label(item.cassetteColor ?: 7)))
-    Spacer(Modifier.width(12.dp))
+    if (Deck.modern) Dot(item.cassetteColor ?: 7) else Box(Modifier.size(8.dp, 40.dp).clip(RoundedCornerShape(2.dp)).background(Deck.label(item.cassetteColor ?: 7)))
+    Spacer(Modifier.width(if (Deck.modern) 18.dp else 12.dp))
     Column(Modifier.weight(1f)) {
         Text(item.memoTitle, color = Deck.Ink, style = Type.Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val job = item.job
         val status = when (job.state) {
             JobState.FAILED -> job.error ?: "nie udało się"
-            JobState.RUNNING -> if (job.type == JobType.TRANSCRIBE) "transkrypcja ${(job.progressMs * 100 / item.durationMs.coerceAtLeast(1)).coerceAtMost(100)}%" else "streszczam"
-            JobState.QUEUED -> (if (job.type == JobType.TRANSCRIBE) "transkrypcja" else "streszczenie") + if (job.mode == JobMode.NOW) ", zaraz ruszy" else ", w nocy"
+            JobState.RUNNING -> if (job.type != JobType.SUMMARIZE) "${job.type.verb()} ${(job.progressMs * 100 / item.durationMs.coerceAtLeast(1)).coerceAtMost(100)}%" else "streszczam"
+            JobState.QUEUED -> job.type.verb() + if (job.mode == JobMode.NOW) ", zaraz ruszy" else ", w nocy"
         }
         Text("${item.cassetteTitle ?: "Nieposegregowane"}, ${duration(item.durationMs)}", color = Deck.Dim, style = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(status, color = if (job.state == JobState.FAILED) Deck.Rec else Deck.Vfd, style = Type.Small)

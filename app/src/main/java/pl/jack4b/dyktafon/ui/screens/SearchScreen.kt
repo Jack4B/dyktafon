@@ -60,7 +60,7 @@ fun SearchScreen(boxId: Long?) {
     }
 
     Screen {
-        TopBar(if (boxId == null) "Szukaj" else "Szukaj: ${boxes.firstOrNull { it.id == boxId }?.title.orEmpty()}", { ui.back() })
+        TopBar(if (boxId == null) "Szukaj" else "Szukaj: ${boxes.firstOrNull { it.id == boxId }?.title.orEmpty()}", { ui.back() }, compact = true)
         OutlinedTextField(
             query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 20.dp).focusRequester(focus),
             placeholder = { Text("Słowo z nagrania, tytuł, streszczenie") }, singleLine = true, shape = RoundedCornerShape(if (Deck.modern) 28.dp else 4.dp),
