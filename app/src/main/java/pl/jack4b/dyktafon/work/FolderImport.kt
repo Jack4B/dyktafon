@@ -20,16 +20,20 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import pl.jack4b.dyktafon.MainActivity
 import pl.jack4b.dyktafon.Notifications
@@ -50,6 +54,10 @@ data class FolderStatus(val found: Int = 0, val fresh: List<SourceAudio> = empty
 
 data class ImportState(
     val folders: Map<Long, FolderStatus> = emptyMap(),
+    /** Ile wczytanych nagrań czeka jeszcze na zmniejszenie w tle. */
+    val compacting: Int = 0,
+    /** Plik, który właśnie się kopiuje. */
+    val current: String? = null,
     /** Folder, który właśnie się wczytuje. */
     val running: Long? = null,
     val done: Int = 0,
@@ -58,7 +66,7 @@ data class ImportState(
 )
 
 /**
- * Nagrania z folderów innych aplikacji. Do biblioteki trafia skompresowana kopia, oryginał zostaje nietknięty.
+ * Nagrania z folderów innych aplikacji. Do biblioteki od razu trafia kopia, a w tle zamienia się w mały plik. Oryginał zostaje nietknięty.
  * Transkrypcja nigdy nie rusza od samego wczytania.
  */
 class FolderImport(
@@ -66,6 +74,7 @@ class FolderImport(
     private val library: Library,
     private val scope: CoroutineScope,
     private val recording: () -> Boolean,
+    private val compact: suspend (memoId: String, idle: suspend () -> Unit) -> Unit = { _, _ -> },
     private val convert: suspend (audio: SourceAudio, cassetteId: Long) -> Unit,
 ) {
     private val dao = library.dao
@@ -118,6 +127,8 @@ class FolderImport(
     fun checkQuietly() {
         if (checking?.isActive == true || _state.value.running != null) return
         checking = scope.launch {
+            // Zmniejszanie przerwane, na przykład zamknięciem aplikacji.
+            if (dao.uncompacted().isNotEmpty()) CompactWorker.start(context)
             val folder = dao.sourceFolders().first().filter { it.auto }.firstOrNull { settled(refresh(it.id).fresh).isNotEmpty() }
             if (folder != null) ImportWorker.start(context, null)
         }
@@ -140,7 +151,37 @@ class FolderImport(
         try {
             for (id in ids) importFolder(id, manual = only != null, onProgress)
         } finally {
-            _state.update { it.copy(running = null) }
+            _state.update { it.copy(running = null, current = null) }
+        }
+    }
+
+    /** Zmniejsza wczytane kopie, kilka naraz: dekoder i koder jednego pliku zajmują ok. jednego rdzenia. */
+    internal suspend fun compactAll(onLeft: suspend (Int) -> Unit = {}) {
+        val tried = HashSet<String>()
+        val gate = Semaphore((Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4))
+        val idle: suspend () -> Unit = { while (recording()) delay(1_000) }
+        try {
+            while (library.audioDir.usableSpace > MIN_FREE) {
+                // W trakcie mogły dojść następne.
+                val ids = dao.uncompacted().filter(tried::add)
+                if (ids.isEmpty()) return
+                val left = AtomicInteger(ids.size)
+                suspend fun show(n: Int) {
+                    _state.update { it.copy(compacting = n) }
+                    onLeft(n)
+                }
+                show(ids.size)
+                coroutineScope {
+                    ids.forEach { id ->
+                        launch {
+                            gate.withPermit { compact(id, idle) }
+                            show(left.decrementAndGet())
+                        }
+                    }
+                }
+            }
+        } finally {
+            _state.update { it.copy(compacting = 0) }
         }
     }
 
@@ -152,11 +193,14 @@ class FolderImport(
         var ok = 0
         for ((i, file) in files.withIndex()) {
             onProgress(i, files.size)
+            _state.update { it.copy(current = file.name) }
             // Nagrywanie ma pierwszeństwo przed kompresją cudzych plików.
             while (recording()) delay(2_000)
             // Folder można odłączyć w trakcie.
             val folder = dao.sourceFolder(id) ?: return
-            if (library.audioDir.usableSpace < MIN_FREE) {
+            // Kopia waży chwilowo tyle co oryginał. Gdy brakuje miejsca, najpierw zmniejszamy to, co już jest.
+            if (library.audioDir.usableSpace < MIN_FREE + file.size) compactAll()
+            if (library.audioDir.usableSpace < MIN_FREE + file.size) {
                 _state.update { it.copy(message = "Za mało miejsca w telefonie. Wczytano: $ok z ${files.size}") }
                 break
             }
@@ -226,7 +270,10 @@ class FolderImport(
     }
 }
 
-private val AUDIO = setOf("3ga", "3gp", "3gpp", "aac", "amr", "awb", "flac", "m4a", "m4b", "mp3", "oga", "ogg", "opus", "wav")
+private val AUDIO = setOf(
+    "3ga", "3gp", "3gpp", "aac", "adts", "aif", "aifc", "aiff", "amr", "ape", "au", "awb", "caf", "flac", "m4a", "m4b", "m4r", "mka",
+    "mp2", "mp3", "mpga", "oga", "ogg", "opus", "snd", "wav", "wave", "weba", "wma",
+)
 private val NOT_SOUND = setOf("audio/x-mpegurl", "audio/mpegurl", "audio/x-scpls", "audio/midi", "audio/x-midi")
 
 /** Dyktafony zapisują 3GP jako „wideo”, a OGG jako „application”, więc liczy się też rozszerzenie. */
@@ -250,32 +297,36 @@ internal fun recordedAt(name: String, modified: Long, durationMs: Long, now: Lon
     return named.atZone(zone).toInstant().toEpochMilli().takeIf { it <= now } ?: fromFile
 }
 
-/** Długie wczytywanie z powiadomieniem. Przerwane rusza dalej od pierwszego brakującego pliku. */
+private fun CoroutineWorker.notice(id: Int, title: String, text: String?, done: Int, total: Int) = ForegroundInfo(
+    id,
+    NotificationCompat.Builder(applicationContext, Notifications.PROCESSING)
+        .setSmallIcon(R.drawable.ic_stat_tape)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setProgress(total, done, total == 0)
+        .setOngoing(true)
+        .setSilent(true)
+        .setContentIntent(
+            PendingIntent.getActivity(applicationContext, 0, Intent(applicationContext, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
+        )
+        .build(),
+    if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+)
+
+private suspend fun CoroutineWorker.show(info: ForegroundInfo) {
+    runCatching { setForeground(info) }.onFailure { if (it is CancellationException) throw it }
+}
+
+/** Kopiowanie z powiadomieniem. Przerwane rusza dalej od pierwszego brakującego pliku. */
 class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun getForegroundInfo() = info(0, 0)
 
-    private fun info(done: Int, total: Int) = ForegroundInfo(
-        Notifications.IMPORT_ID,
-        NotificationCompat.Builder(applicationContext, Notifications.PROCESSING)
-            .setSmallIcon(R.drawable.ic_stat_tape)
-            .setContentTitle("Wczytuję nagrania")
-            .setContentText(if (total > 0) "${done + 1} z $total" else null)
-            .setProgress(total, done, total == 0)
-            .setOngoing(true)
-            .setSilent(true)
-            .setContentIntent(
-                PendingIntent.getActivity(applicationContext, 0, Intent(applicationContext, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
-            )
-            .build(),
-        if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-    )
-
-    private suspend fun show(done: Int, total: Int) {
-        runCatching { setForeground(info(done, total)) }.onFailure { if (it is CancellationException) throw it }
-    }
+    private fun info(done: Int, total: Int) =
+        notice(Notifications.IMPORT_ID, "Wczytuję nagrania", if (total > 0) "${done + 1} z $total" else null, done, total)
 
     override suspend fun doWork(): Result {
-        applicationContext.graph.folders.run(inputData.getLong(FOLDER, 0).takeIf { it != 0L }, ::show)
+        applicationContext.graph.folders.run(inputData.getLong(FOLDER, 0).takeIf { it != 0L }) { done, total -> show(info(done, total)) }
+        CompactWorker.start(applicationContext)
         return Result.success()
     }
 
@@ -292,6 +343,25 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
         fun cancel(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(NAME)
+        }
+    }
+}
+
+/** Zmniejszanie wczytanych kopii. Osobno, żeby następny folder nie musiał na nie czekać. */
+class CompactWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun getForegroundInfo() = info(0)
+
+    private fun info(left: Int) =
+        notice(Notifications.COMPACT_ID, "Zmniejszam wczytane nagrania", if (left > 0) "Zostało: $left. Można już ich słuchać" else null, 0, 0)
+
+    override suspend fun doWork(): Result {
+        applicationContext.graph.folders.compactAll { show(info(it)) }
+        return Result.success()
+    }
+
+    companion object {
+        fun start(context: Context) {
+            WorkManager.getInstance(context).enqueueUniqueWork("compact", ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<CompactWorker>().build())
         }
     }
 }

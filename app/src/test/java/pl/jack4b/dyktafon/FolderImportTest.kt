@@ -163,6 +163,40 @@ class FolderImportTest {
         db.close()
     }
 
+    @Test fun `wczytane pliki zmniejszaja sie w tle i nic nie ginie`() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, TapeDatabase::class.java).build()
+        val settings = store ?: SettingsStore(context).also { store = it }
+        val lib = Library(db, settings, File(context.filesDir, "zmniejszanie").apply { deleteRecursively(); mkdirs() })
+        val dao = lib.dao
+        for (i in 1..9) {
+            lib.addMemo(Memo("m$i", null, "$i", i.toLong(), 1000, "m$i.m4a", 100), follow = false)
+            File(lib.audioDir, "m$i.m4a").writeText("duży")
+        }
+        lib.addMemo(Memo("stare", null, "stare", 99, 1000, "stare.ogg", 4, peaks = byteArrayOf(5)), follow = false)
+        val left = ArrayList<Int>()
+        val folders = FolderImport(context, lib, CoroutineScope(Dispatchers.Unconfined), { false }, compact = { id, _ ->
+            val memo = dao.memo(id)!!
+            when (id) {
+                "m3" -> lib.compacted(memo, null, 1000, byteArrayOf(0)) // nie udało się: kopia zostaje
+                "m4" -> { // skasowane w trakcie
+                    lib.eraseMemos(listOf(memo))
+                    assertNull(lib.compacted(memo, File(lib.audioDir, "x").apply { writeText("mały") }, 900, byteArrayOf(9)))
+                }
+                "m5" -> Unit // nie zrobione: nie kręcimy się w kółko
+                else -> lib.compacted(memo, File(lib.audioDir, "$id.tmp").apply { writeText("mały") }, 900, byteArrayOf(9))
+            }
+        }) { _, _ -> }
+        folders.compactAll { synchronized(left) { left += it } }
+        assertEquals(9, left.max())
+        assertEquals(0, left.min())
+        assertEquals(0, folders.state.value.compacting)
+        assertEquals("tylko niezrobione czeka na następny raz", listOf("m5"), dao.uncompacted())
+        dao.memo("m1")!!.let { assertEquals(Triple("m1.ogg", 900L, "mały"), Triple(it.fileName, it.durationMs, lib.audioFile(it).readText())) }
+        assertEquals("duży", lib.audioFile(dao.memo("m3")!!).readText())
+        assertEquals(setOf("m3.m4a", "m5.m4a") + listOf(1, 2, 6, 7, 8, 9).map { "m$it.ogg" }, lib.audioDir.list()!!.toSet())
+        db.close()
+    }
+
     @Test fun `biblioteka z poprzedniej wersji otwiera sie bez strat`() = (1..2).forEach { version -> runBlocking {
         val schema = JSONObject(File("schemas/pl.jack4b.dyktafon.data.TapeDatabase/$version.json").readText()).getJSONObject("database")
         val file = context.getDatabasePath("old.db").apply { parentFile!!.mkdirs(); delete() }

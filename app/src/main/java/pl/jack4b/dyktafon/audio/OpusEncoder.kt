@@ -9,8 +9,8 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** 48 kHz mono PCM → plik Ogg Opus, systemowym koderem Androida. */
-class OpusFileEncoder(private val file: File, bitrate: Int) : Closeable {
+/** 48 kHz mono PCM → plik Ogg Opus, systemowym koderem Androida. [durable] = zapis na bieżąco odporny na awarię, potrzebny przy nagrywaniu. */
+class OpusFileEncoder(private val file: File, bitrate: Int, private val durable: Boolean = true) : Closeable {
     private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
     private val info = MediaCodec.BufferInfo()
     private var writer: OggOpusWriter? = null
@@ -69,7 +69,7 @@ class OpusFileEncoder(private val file: File, bitrate: Int) : Closeable {
                         readPreSkip(data)
                     } else if (info.size > 0) {
                         val packet = ByteArray(info.size).also { data.get(it) }
-                        (writer ?: OggOpusWriter(file, preSkip).also { writer = it }).write(packet)
+                        (writer ?: OggOpusWriter(file, preSkip, durable).also { writer = it }).write(packet)
                     }
                     codec.releaseOutputBuffer(index, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return true

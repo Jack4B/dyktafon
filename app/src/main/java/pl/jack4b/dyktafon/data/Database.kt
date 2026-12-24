@@ -250,6 +250,19 @@ interface TapeDao {
     @Query("UPDATE memo SET tone = :tone WHERE id = :id")
     suspend fun setTone(id: String, tone: String?)
 
+    /** Wczytane pliki bez fali czekają na zmniejszenie. Czytanych właśnie przez transkrypcję nie ruszamy. */
+    @Query(
+        """SELECT id FROM memo WHERE length(peaks) = 0 AND deletedAt IS NULL
+           AND id NOT IN (SELECT memoId FROM job WHERE state = 'RUNNING') ORDER BY createdAt DESC""",
+    )
+    suspend fun uncompacted(): List<String>
+
+    @Query(
+        """UPDATE memo SET fileName = :new, sizeBytes = :size, durationMs = :durationMs, peaks = :peaks
+           WHERE id = :id AND fileName = :old""",
+    )
+    suspend fun setAudio(id: String, old: String, new: String, size: Long, durationMs: Long, peaks: ByteArray): Int
+
     @Query("SELECT COUNT(*) FROM memo WHERE cassetteId IS NULL AND deletedAt IS NULL")
     fun looseCount(): Flow<Int>
 

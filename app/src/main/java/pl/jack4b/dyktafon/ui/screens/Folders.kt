@@ -66,6 +66,10 @@ internal fun FolderSettings() {
             Text(describe(folder, status, state), color = if (status?.lost == true) Deck.Rec else Deck.Dim, style = Type.Small)
         }
     }
+    if (state.compacting > 0) Text(
+        "Zmniejszam w tle: ${recordings(state.compacting)}. Można już ich słuchać i zamknąć aplikację.",
+        Modifier.padding(vertical = 6.dp), color = Deck.Dim, style = Type.Small,
+    )
     state.message?.let { Text(it, Modifier.padding(vertical = 6.dp), color = Deck.Rec, style = Type.Small) }
     Spacer(Modifier.height(8.dp))
     FlatButton("Dodaj folder", { pick.launch(RECORDER_FOLDER) }, Modifier.fillMaxWidth(), filled = list.isEmpty())
@@ -82,7 +86,7 @@ internal fun FolderSettings() {
 private val RECORDER_FOLDER = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Music/Recordings")
 
 private fun describe(folder: SourceFolder, status: FolderStatus?, state: ImportState): String = when {
-    state.running == folder.id -> "Wczytuję: ${state.done} z ${state.total}"
+    state.running == folder.id -> "Wczytuję: ${state.done} z ${state.total}" + state.current?.let { "\n$it" }.orEmpty()
     status == null -> "Sprawdzam"
     status.lost -> "Brak dostępu. Odłącz folder i dodaj go jeszcze raz"
     status.found == 0 -> "Nie ma tu nagrań"
@@ -125,6 +129,10 @@ private fun FolderSheet(folder: SourceFolder, state: ImportState, onClose: () ->
                 { ui.graph.folders.start(folder.id) }, Modifier.fillMaxWidth(), filled = true, enabled = state.running == null,
             )
         }
+        if (failed > 0) Text(
+            "Telefon nie czyta: " + status!!.failed.take(5).joinToString { it.name } + if (failed > 5) " i ${failed - 5} innych" else "",
+            Modifier.padding(top = 10.dp), color = Deck.Dim, style = Type.Small,
+        )
         Spacer(Modifier.height(8.dp))
         FlatButton("Odłącz folder", { onClose(); ui.launch { ui.graph.folders.remove(folder) } }, Modifier.fillMaxWidth())
         Text("Odłączenie nie usuwa żadnych nagrań.", Modifier.padding(top = 8.dp), color = Deck.Dim, style = Type.Small)

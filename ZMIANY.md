@@ -2,6 +2,12 @@
 
 Opis wersji trafia do wydania na GitHubie, a stamtąd do okna aktualizacji w aplikacji.
 
+## 2.4.1
+
+- Wczytywanie nagrań jest dużo szybsze: plik trafia do biblioteki od razu, a zmniejsza się potem w tle, po kilka naraz.
+- Plik, którego telefon nie umie odczytać, nie zatrzymuje już reszty. Jego nazwę widać w ustawieniach folderu.
+- Więcej formatów: WAV i FLAC 24-bitowe oraz zmiennoprzecinkowe, WAV z kompresją ADPCM, A-law i µ-law, AIFF, AU i CAF.
+
 ## 2.4.0
 
 - Popraw dźwięk: model ścisza szum w tle, a korektor podbija mowę. Gotowe ustawienia Mowa, Zegarek i Duża sala albo własne suwaki. Oryginał zostaje, a przełącznik Przed/Po pozwala porównać.

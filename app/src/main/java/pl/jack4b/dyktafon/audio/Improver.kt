@@ -94,7 +94,7 @@ class Improver(private val context: Context, private val library: Library, priva
     ) {
         if (!source.exists()) throw IOException("Brak pliku z dźwiękiem")
         val temp = File(target.path + TEMP)
-        val encoder = OpusFileEncoder(temp, max(settings.get().quality.bitrate, MIN_BITRATE))
+        val encoder = OpusFileEncoder(temp, max(settings.get().quality.bitrate, MIN_BITRATE), durable = false)
         try {
             val framer = Framer(encoder::encode)
             var reported = 0L

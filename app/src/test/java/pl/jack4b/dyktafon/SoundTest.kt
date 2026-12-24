@@ -1,19 +1,27 @@
 package pl.jack4b.dyktafon
 
+import android.media.AudioFormat
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.sin
+import kotlin.math.sqrt
+import java.io.File
+import kotlinx.coroutines.runBlocking
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import pl.jack4b.dyktafon.audio.AudioDecoder
 import pl.jack4b.dyktafon.audio.Denoiser
 import pl.jack4b.dyktafon.audio.Framer
 import pl.jack4b.dyktafon.audio.GentleDenoiser
 import pl.jack4b.dyktafon.audio.OpusFileEncoder
+import pl.jack4b.dyktafon.audio.PlainAudio
 import pl.jack4b.dyktafon.audio.Tone
 import pl.jack4b.dyktafon.audio.ToneFilter
 import pl.jack4b.dyktafon.audio.TonePreset
@@ -101,6 +109,38 @@ class SoundTest {
         assertEquals(2, frames.size)
         assertEquals(1200, frames.sumOf { f -> f.count { it > 0 } })
         assertTrue(frames.all { it.size == OpusFileEncoder.FRAME })
+    }
+
+    @Test fun probkiKazdegoRodzajuDajaTenSamDzwiek() {
+        fun mono(encoding: Int, channels: Int = 1, fill: ByteBuffer.() -> Unit) =
+            ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN).apply(fill).apply { flip() }.let { AudioDecoder.mono(it.slice().order(ByteOrder.LITTLE_ENDIAN), encoding, channels) }
+        val expected = floatArrayOf(0.5f, -0.25f)
+        assertArrayEquals(expected, mono(AudioFormat.ENCODING_PCM_16BIT) { putShort(16384).putShort(-8192) }, 0.01f)
+        assertArrayEquals(expected, mono(AudioFormat.ENCODING_PCM_FLOAT) { putFloat(0.5f).putFloat(-0.25f) }, 0.01f)
+        assertArrayEquals(expected, mono(AudioFormat.ENCODING_PCM_32BIT) { putInt(1 shl 30).putInt(-(1 shl 29)) }, 0.01f)
+        assertArrayEquals(expected, mono(AudioFormat.ENCODING_PCM_24BIT_PACKED) { put(0).put(0).put(0x40).put(0).put(0).put(0xE0.toByte()) }, 0.01f)
+        assertArrayEquals(expected, mono(AudioFormat.ENCODING_PCM_8BIT) { put(192.toByte()).put(96) }, 0.01f)
+        assertArrayEquals("stereo", floatArrayOf(0.125f), mono(AudioFormat.ENCODING_PCM_16BIT, 2) { putShort(16384).putShort(-8192) }, 0.01f)
+    }
+
+    /** Próbki z ffmpeg: 440 Hz, 0,3 s. Stereo ma w prawym kanale ciszę, więc po zmieszaniu jest o połowę cichsze. */
+    @Test fun wlasnyOdczytProstychFormatow() = runBlocking {
+        val files = File("src/test/resources/formaty").listFiles()!!.sortedBy { it.name }
+        assertEquals(12, files.size)
+        for (f in files) {
+            val audio = checkNotNull(PlainAudio.open(f)) { f.name }
+            assertEquals(f.name, 300f, audio.durationMs.toFloat(), 65f)
+            suspend fun read(startMs: Long) = ArrayList<FloatArray>().also { list -> audio.decode(48_000, startMs) { list += it } }.let { l ->
+                FloatArray(l.sumOf { it.size }).also { out -> var at = 0; l.forEach { it.copyInto(out, at); at += it.size } }
+            }
+            val x = read(0)
+            val mid = x.copyOfRange(2_400, 12_000)
+            val level = if ("stereo" in f.name) 0.25 else 0.5
+            assertEquals("${f.name}: głośność", level / sqrt(2.0), sqrt(mid.sumOf { it.toDouble() * it } / mid.size), 0.02)
+            assertEquals("${f.name}: ton", 176f, mid.toList().zipWithNext().count { (a, b) -> a < 0 != b < 0 }.toFloat(), 2f)
+            val later = read(100)
+            for (i in 200 until 4_000) assertEquals("${f.name}: wznowienie", x[4_800 + i], later[i], 0.02f)
+        }
     }
 
     @Test fun barwaPrzezywaZapis() {

@@ -30,6 +30,9 @@ import pl.jack4b.dyktafon.work.recordedAt
 
 /** Ręcznie złożone zależności: jedna aplikacja, jeden moduł, nie potrzeba do tego frameworka. */
 class Graph(context: Context) {
+    /** Wczytywanie wznowione przez system rusza razem z aplikacją. Jego świeże pliki to nie resztki. */
+    private val startedAt = System.currentTimeMillis()
+
     val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.Main.immediate +
             CoroutineExceptionHandler { _, e -> android.util.Log.e("Dyktafon", "Błąd w tle", e) },
@@ -51,8 +54,10 @@ class Graph(context: Context) {
     val importer = AudioImporter(context, library)
     val improver = Improver(context, library, settings)
     val backup = Backup(library)
-    val folders = FolderImport(context, library, scope, { recorder.state.value.active }) { audio, cassetteId ->
-        importer.import(audio.uri, audio.title, cassetteId, settings.get().quality, audio.memoId, follow = false) { length ->
+    val folders = FolderImport(context, library, scope, { recorder.state.value.active }, compact = { id, idle ->
+        importer.compact(id, settings.get().quality, idle)?.let { player.refresh(it) }
+    }) { audio, cassetteId ->
+        importer.import(audio.uri, audio.name, audio.title, cassetteId, audio.memoId, follow = false) { length ->
             recordedAt(audio.name, audio.modified, length, System.currentTimeMillis())
         }
     }
@@ -66,7 +71,7 @@ class Graph(context: Context) {
             )
         }
         library.dao.releaseRunning()
-        library.audioDir.listFiles { f -> f.name.endsWith(Improver.TEMP) }?.forEach { it.delete() }
+        library.audioDir.listFiles { f -> f.name.endsWith(Improver.TEMP) && f.lastModified() < startedAt }?.forEach { it.delete() }
         library.purgeTrash()
         recorder.recover()
         processing.kick()
@@ -91,6 +96,7 @@ object Notifications {
     const val RECORDING_ID = 1
     const val PROCESSING_ID = 2
     const val IMPORT_ID = 3
+    const val COMPACT_ID = 4
     const val DOWNLOAD_ID = 10
 
     fun createChannels(context: Context) {

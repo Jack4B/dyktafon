@@ -170,6 +170,16 @@ class LogicTest {
         assertTrue(sqrt(alias.sumOf { it.toDouble() * it } / alias.size) < 0.01)
     }
 
+    @Test fun `resampler trafia w ton przy kazdej czestotliwosci zrodla`() {
+        for (rate in listOf(8_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 88_200, 96_000)) {
+            val r = Resampler(rate, 48_000)
+            val x = FloatArray(rate) { sin(2 * PI * 700 * it / rate).toFloat() }
+            val out = x.toList().chunked(1000).map { r.process(it.toFloatArray()) }.fold(FloatArray(0)) { a, b -> a + b } + r.finish()
+            assertEquals("$rate", 48_000f, out.size.toFloat(), 60f)
+            for (i in 300 until 47_000) assertEquals("$rate, próbka $i", sin(2 * PI * 700 * i / 48_000).toFloat(), out[i], 0.02f)
+        }
+    }
+
     @Test fun `bramka ciszy zostawia mowe i poczatki slow`() {
         val gate = VoiceGate()
         fun quiet() = ShortArray(960) { if (it % 2 == 0) 8 else -8 }

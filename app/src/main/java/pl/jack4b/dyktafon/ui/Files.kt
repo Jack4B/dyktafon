@@ -14,21 +14,23 @@ import pl.jack4b.dyktafon.Graph
 import pl.jack4b.dyktafon.ai.SummaryText
 import pl.jack4b.dyktafon.data.Memo
 import pl.jack4b.dyktafon.data.Transcript
+import pl.jack4b.dyktafon.work.CompactWorker
 
 suspend fun importAudio(context: Context, graph: Graph, uris: List<Uri>, cassetteId: Long?) {
     var ok = 0
-    toast(context, "Wczytuję i kompresuję…")
+    toast(context, "Wczytuję…")
     for (uri in uris) {
         val name = withContext(Dispatchers.IO) {
             runCatching {
                 context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { if (it.moveToFirst()) it.getString(0) else null }
             }.getOrNull()
-        }?.substringBeforeLast('.') ?: "Wczytane nagranie"
+        } ?: "Wczytane nagranie"
         runCatching {
-            graph.importer.import(uri, name, cassetteId, graph.settings.get().quality)
+            graph.importer.import(uri, name, name.substringBeforeLast('.'), cassetteId)
         }.onSuccess { ok++ }
     }
+    if (ok > 0) CompactWorker.start(context)
     toast(context, if (ok == uris.size) "Wczytano: ${recordings(ok)}" else "Wczytano $ok z ${uris.size}. Reszty nie da się odczytać.")
 }
 
@@ -71,7 +73,8 @@ suspend fun shareAudio(context: Context, graph: Graph, memos: List<Memo>, origin
             val source = graph.library.audioFile(m)
             if (!source.exists()) return@mapIndexedNotNull null
             val base = safe(m.title)
-            val target = File(dir, "$base.${source.extension}").let { if (it.exists()) File(dir, "$base ${i + 1}.${source.extension}") else it }
+            val type = if (original || !m.improved) source.extension else "ogg"
+            val target = File(dir, "$base.$type").let { if (it.exists()) File(dir, "$base ${i + 1}.$type") else it }
             when {
                 original || !m.improved -> source.copyTo(target)
                 m.sound?.isFlat != false -> graph.library.playedFile(m).copyTo(target)
@@ -83,7 +86,7 @@ suspend fun shareAudio(context: Context, graph: Graph, memos: List<Memo>, origin
             target
         }
     }
-    if (files.isNotEmpty()) share(context, files, "audio/ogg")
+    if (files.isNotEmpty()) share(context, files, if (files.all { it.extension == "ogg" }) "audio/ogg" else "audio/*")
 }
 
 suspend fun shareTranscripts(context: Context, title: String, memos: List<Memo>) {

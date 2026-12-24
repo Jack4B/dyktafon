@@ -161,13 +161,14 @@ class ProcessWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
     private suspend fun transcribe(job: Job, power: Power) {
         val memo = dao.memo(job.memoId) ?: return dao.deleteJob(job.id)
-        val file = graph.library.audioFile(memo)
-        check(file.exists()) { "Brak pliku z dźwiękiem" }
         summarizer?.close()
         summarizer = null
         val engine = transcriber ?: Transcriber(applicationContext, graph.models, power.threads).also { transcriber = it }
 
         val words = dao.jobParts(job.id).flatMap { Transcript.decode(it)?.segments.orEmpty() }.flatMap { it.words }.toMutableList()
+        // Wczytany plik mógł się właśnie zmniejszyć i zmienić nazwę, stąd świeży odczyt.
+        val file = graph.library.audioFile(dao.memo(memo.id) ?: return dao.deleteJob(job.id))
+        check(file.exists()) { "Brak pliku z dźwiękiem" }
         val startedAt = System.nanoTime()
         var waitedNs = 0L
         engine.transcribe(file, job.progressMs) { fresh, doneMs ->

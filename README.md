@@ -18,7 +18,7 @@ Zbudowany pod Realme GT 7T (Dimensity 8400-Max, Mali-G720, 120 Hz). Działa na k
 - **Tekst zsynchronizowany z dźwiękiem.** Dotknięcie słowa odtwarza od niego, przytrzymanie akapitu pozwala go poprawić.
 - **Poprawia dźwięk.** Model ścisza szum w tle o 9 dB, a korektor wycina dudnienie, podbija mowę i wyrównuje głośność. Gotowe ustawienia albo pięć suwaków, zmiany słychać od razu. Oryginał zostaje i to z niego powstaje transkrypcja.
 - **Streszcza.** Temat, kilka zdań i lista zadań. Model zajmuje 2,5 GB i pobiera się osobno, tylko jeśli chcesz.
-- **Wczytuje z innych aplikacji.** Wskazujesz folder innego dyktafonu, a nagrania trafiają na kasetę jako małe kopie, z właściwą datą i bez powtórek. Oryginały zostają na miejscu.
+- **Wczytuje z innych aplikacji.** Wskazujesz folder innego dyktafonu, a nagrania od razu trafiają na kasetę, z właściwą datą i bez powtórek. Na małe pliki zamieniają się potem w tle. Oryginały zostają na miejscu.
 - **Nie zamyka danych.** Kopia całej biblioteki w ZIP-ie, eksport dźwięku i tekstu, import plików audio oraz archiwów oryginalnego Diktafonu.
 
 ## Technika

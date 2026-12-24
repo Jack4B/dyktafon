@@ -45,6 +45,20 @@ class Library(
     /** To, co słychać: odszumiona kopia, jeśli jest. */
     fun playedFile(memo: Memo): File = cleanFile(memo) ?: audioFile(memo)
 
+    /** Koniec zmniejszania wczytanego pliku. [small] zastępuje kopię, null = zostaje, jaka jest. */
+    suspend fun compacted(memo: Memo, small: File?, durationMs: Long, peaks: ByteArray): Memo? {
+        val old = audioFile(memo)
+        val target = small?.let { File(audioDir, "${memo.id}.ogg") } ?: old
+        if (small != null && !small.renameTo(target)) return null
+        // Nagranie mogło tymczasem zniknąć z kosza.
+        if (dao.setAudio(memo.id, memo.fileName, target.name, target.length(), durationMs, peaks) == 0) {
+            if (small != null) target.delete()
+            return null
+        }
+        if (target != old) old.delete()
+        return dao.memo(memo.id)
+    }
+
     suspend fun dropClean(memo: Memo) {
         dao.setClean(memo.id, null)
         cleanFile(memo)?.delete()

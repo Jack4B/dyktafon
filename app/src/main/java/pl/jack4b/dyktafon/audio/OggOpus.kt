@@ -31,7 +31,7 @@ fun opusPacketSamples(packet: ByteArray): Int {
  * więc po ubiciu aplikacji plik nadal się odtwarza i ginie najwyżej ostatnia sekunda.
  * Nie ma pośredniego WAV-a, który zajmowałby kilkadziesiąt razy więcej.
  */
-class OggOpusWriter(file: File, preSkip: Int = 312) : Closeable {
+class OggOpusWriter(file: File, preSkip: Int = 312, private val durable: Boolean = true) : Closeable {
     private val out = FileOutputStream(file)
     private val serial = Random.nextInt()
     private var sequence = 0
@@ -73,7 +73,7 @@ class OggOpusWriter(file: File, preSkip: Int = 312) : Closeable {
         packets.clear()
         segments = 0
         samplesInPage = 0
-        if (++pagesSinceSync >= 10) {
+        if (durable && ++pagesSinceSync >= 10) {
             pagesSinceSync = 0
             out.fd.sync()
         }
