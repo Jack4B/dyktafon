@@ -11,13 +11,38 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Te same bajty na każdym procesorze: bez tego sinusy w kodowaniu pozycji zależą od AVX2/AVX-512.
-os.environ.update(
-    ATEN_CPU_CAPABILITY="default", MKL_CBWR="COMPATIBLE", ONEDNN_MAX_CPU_ISA="SSE41", OMP_NUM_THREADS="1",
-    NPY_DISABLE_CPU_FEATURES="AVX2 FMA3 AVX512F AVX512CD AVX512_SKX AVX512_CLX AVX512_CNL AVX512_ICL AVX512_SPR",
-)
-
 NAMES = ("decoder", "joiner", "encoder")
+
+
+def constants(state):
+    """
+    Dwie rzeczy eksport liczy w float32 i wychodzą mu inaczej na różnych procesorach, a aplikacja sprawdza sumę pliku.
+    Liczymy je w float64 z działań, które każdy procesor zaokrągla tak samo.
+    """
+    from decimal import Decimal, getcontext
+
+    import numpy as np
+
+    out = {}
+    # Splot połączony z normalizacją, która po nim następuje.
+    for i in range(24):
+        layer = f"encoder.layers.{i}.conv."
+        get = lambda name: state[layer + name].numpy().astype(np.float64)  # noqa: E731
+        scale = get("batch_norm.weight") / np.sqrt(get("batch_norm.running_var") + 1e-5)
+        weight = get("depthwise_conv.weight") * scale[:, None, None]
+        bias = state.get(layer + "depthwise_conv.bias")
+        bias = 0.0 if bias is None else bias.numpy().astype(np.float64)
+        out[f"w{i}"] = weight.astype(np.float32)
+        out[f"b{i}"] = ((bias - get("batch_norm.running_mean")) * scale + get("batch_norm.bias")).astype(np.float32)
+    # Kodowanie pozycji od 4999 do -4999.
+    getcontext().prec = 40
+    step = np.array([float((-Decimal(k) * Decimal(10000).ln() / 1024).exp()) for k in range(0, 1024, 2)])
+    angle = np.arange(4999, -5000, -1, dtype=np.float64)[:, None] * step
+    table = np.empty((1, 9999, 1024), np.float32)
+    table[0, :, 0::2] = np.sin(angle)
+    table[0, :, 1::2] = np.cos(angle)
+    out["pozycje"] = table
+    np.savez("stale.npz", **out)
 
 
 def export(source: Path):
@@ -36,7 +61,35 @@ def export(source: Path):
             for i, token in enumerate([*model.joint.vocabulary, "<blk>"]):
                 f.write(f"{token} {i}\n")
         for name in NAMES:
+            if name == "encoder":
+                constants({k: v.clone() for k, v in model.state_dict().items() if ".conv." in k})
             getattr(model, "joint" if name == "joiner" else name).export(f"{name}.onnx")
+
+
+def put_constants(graph):
+    import numpy as np
+    from onnx import numpy_helper
+
+    ready = np.load("stale.npz")
+    tensors = {t.name: t for t in graph.initializer}
+
+    def replace(tensor, value, limit):
+        old = numpy_helper.to_array(tensor)
+        # Mają się różnić tylko zaokrągleniem. Większa różnica to błąd w przepisie.
+        assert old.shape == value.shape and np.abs(old - value).max() < limit, tensor.name
+        tensor.CopyFrom(numpy_helper.from_array(value, tensor.name))
+
+    done = 0
+    for node in graph.node:
+        if node.op_type == "Conv" and "/depthwise_conv/" in node.name:
+            i = int(node.name.split("layers.")[1].split("/")[0])
+            replace(tensors[node.input[1]], ready[f"w{i}"], 1e-4)
+            replace(tensors[node.input[2]], ready[f"b{i}"], 1e-4)
+            done += 1
+        elif node.op_type == "Constant" and list(node.attribute[0].t.dims) == [1, 9999, 1024]:
+            replace(node.attribute[0].t, ready["pozycje"], 2e-3)
+            done += 1
+    assert done == 25, done
 
 
 def shrink():
@@ -63,6 +116,7 @@ def shrink():
     }.items():
         entry = model.metadata_props.add()
         entry.key, entry.value = key, str(value)
+    put_constants(model.graph)
     onnx.save(model, "encoder.int8.onnx")
 
 
