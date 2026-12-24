@@ -1,0 +1,49 @@
+name: Model
+
+# Polski model mowy: robi go z oryginału i sprawdza, czy wyszedł bajt w bajt ten, którego oczekuje aplikacja.
+# Publikuje tylko wtedy, gdy woła go ręczne wydanie z android.yml, i tylko raz.
+on:
+  push:
+    paths: ["model/**", ".github/workflows/model.yml"]
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TAG: model-pl-1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Czy już jest
+        id: jest
+        if: inputs.publish
+        run: gh release view "$TAG" > /dev/null 2>&1 && echo "tak=1" >> "$GITHUB_OUTPUT" || true
+      - uses: actions/setup-python@v5
+        if: steps.jest.outputs.tak != '1'
+        with:
+          python-version: "3.13"
+      - name: Konwersja
+        if: steps.jest.outputs.tak != '1'
+        run: |
+          pip install -q --no-deps -r model/wymagania.txt --extra-index-url https://download.pytorch.org/whl/cpu
+          curl -sSfL --retry 5 -o "$RUNNER_TEMP/pl.nemo" https://huggingface.co/shefowl/parakeet-tdt-0.6b-pl/resolve/7c18d10a360b8e6fdb6cd904d25c07dd737f2413/parakeet-tdt-0.6b-pl.nemo
+          echo "122212610bc43b6fba8cebaeb388653b05f6ad8d8643c7bcbabed8d855dc9499  $RUNNER_TEMP/pl.nemo" | sha256sum -c
+          python model/konwersja.py "$RUNNER_TEMP/pl.nemo" gotowe > konwersja.log 2>&1 || { tail -40 konwersja.log; exit 1; }
+          cd gotowe
+          sha256sum tokens.txt ./*.int8.onnx
+          sha256sum -c ../model/SHA256SUMS
+      - name: Wydanie modelu
+        if: inputs.publish && steps.jest.outputs.tak != '1'
+        run: |
+          # latest=false: aplikacja szuka swoich nowych wersji w najnowszym wydaniu.
+          gh release create "$TAG" gotowe/tokens.txt gotowe/*.int8.onnx --target "$GITHUB_SHA" --latest=false \
+            --title "Polski model mowy" --notes-file model/README.md
