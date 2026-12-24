@@ -11,6 +11,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Te same bajty na każdym procesorze: bez tego sinusy w kodowaniu pozycji zależą od AVX2/AVX-512.
+os.environ.update(
+    ATEN_CPU_CAPABILITY="default", MKL_CBWR="COMPATIBLE", ONEDNN_MAX_CPU_ISA="SSE41", OMP_NUM_THREADS="1",
+    NPY_DISABLE_CPU_FEATURES="AVX2 FMA3 AVX512F AVX512CD AVX512_SKX AVX512_CLX AVX512_CNL AVX512_ICL AVX512_SPR",
+)
+
 NAMES = ("decoder", "joiner", "encoder")
 
 
