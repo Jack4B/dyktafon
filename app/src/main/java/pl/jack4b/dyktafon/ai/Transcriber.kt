@@ -14,20 +14,21 @@ import pl.jack4b.dyktafon.audio.AudioDecoder
 import pl.jack4b.dyktafon.data.Word
 
 /**
- * Parakeet TDT v3 na procesorze. Detektor mowy odrzuca ciszę, zanim trafi do modelu,
+ * Parakeet TDT na procesorze. Detektor mowy odrzuca ciszę, zanim trafi do modelu,
  * a wynik wychodzi porcjami do ok. 24 s, więc przerwana praca traci najwyżej jedną porcję.
  */
 class Transcriber(context: Context, models: ModelStore, threads: Int) : Closeable {
+    private val spec = checkNotNull(models.speech) { "Najpierw pobierz model w ustawieniach" }
     private val recognizer = OfflineRecognizer(
         assetManager = null,
         config = OfflineRecognizerConfig(
             modelConfig = OfflineModelConfig(
                 transducer = OfflineTransducerModelConfig(
-                    encoder = models.file(ModelSpec.SPEECH, "encoder.int8.onnx").path,
-                    decoder = models.file(ModelSpec.SPEECH, "decoder.int8.onnx").path,
-                    joiner = models.file(ModelSpec.SPEECH, "joiner.int8.onnx").path,
+                    encoder = models.file(spec, "encoder.int8.onnx").path,
+                    decoder = models.file(spec, "decoder.int8.onnx").path,
+                    joiner = models.file(spec, "joiner.int8.onnx").path,
                 ),
-                tokens = models.file(ModelSpec.SPEECH, "tokens.txt").path,
+                tokens = models.file(spec, "tokens.txt").path,
                 modelType = "nemo_transducer",
                 numThreads = threads,
                 provider = "cpu",

@@ -69,6 +69,7 @@ import pl.jack4b.dyktafon.ui.App
 import pl.jack4b.dyktafon.ui.BoxKey
 import pl.jack4b.dyktafon.ui.CassetteKey
 import pl.jack4b.dyktafon.ui.LibraryKey
+import pl.jack4b.dyktafon.ui.MemoKey
 import pl.jack4b.dyktafon.ui.PlanKey
 import pl.jack4b.dyktafon.ui.SearchKey
 import pl.jack4b.dyktafon.ui.SettingsGroup
@@ -140,6 +141,13 @@ open class ScreenshotTest {
         graph.settings.update { it.copy(lastCassetteId = cells, measuredSpeed = 14f) }
     }
 
+    /** Prawdziwy wykład: 87 minut ciągłego tekstu, czyli kilkadziesiąt ekranów, gdyby pokazać go całego. */
+    private suspend fun lecture(id: String) {
+        val said = (speech + " A teraz wrócimy do pytania o fermentację, bo ona też zaczyna się od glikolizy.").split(" ")
+        val words = (0 until 87 * 60_000 / 420).map { Word(said[it % said.size], it * 420L, it * 420L + 380) }
+        graph.library.saveTranscript(id, Transcript(segments = paragraphs(words)))
+    }
+
     private suspend fun jobs() {
         graph.settings.update { it.copy(planEnabled = true) }
         val dao = graph.library.dao
@@ -187,8 +195,12 @@ open class ScreenshotTest {
 
     @Test fun kaseta() {
         seed()
+        runBlocking { lecture("c1") }
         show(CassetteKey(cells))
         shot("03-kaseta")
+        // Oba nagrania widać naraz, mimo że pierwsze ma tekst na 87 minut.
+        rule.onNodeWithText("Wykład 1, 16 grudnia").assertIsDisplayed()
+        rule.onNodeWithText("Wykład 2, 21 grudnia").assertIsDisplayed()
         force(graph.player, TapePlayer::class.java, PlayerState(queue = listOf("c1", "c2"), memoId = "c1", positionMs = 9_000))
         shot("03b-kaseta-gra")
         rule.onNodeWithContentDescription("Opcje: Wykład 1, 16 grudnia").performClick()
@@ -198,6 +210,74 @@ open class ScreenshotTest {
         rule.onNodeWithText("Genetyka").performClick()
         rule.waitUntil(5000) { runBlocking { graph.library.dao.memo("c1") }?.cassetteId != cells }
         shot("06-przeniesione")
+    }
+
+    @Test fun nagranieZDlugimTekstem() {
+        seed()
+        runBlocking { lecture("c1") }
+        show(CassetteKey(cells))
+        shot("tmp")
+        rule.onNodeWithText("Wykład 1, 16 grudnia").performClick()
+        shot("50-nagranie")
+        val list = rule.onNode(hasScrollToNodeAction())
+        list.performScrollToNode(hasText("1:25:0", substring = true))
+        shot("51-spis-koniec")
+        list.performScrollToNode(hasText("10:06", substring = true))
+        rule.onNodeWithText("10:06", substring = true).performClick()
+        shot("52-czesc-otwarta")
+        rule.onNodeWithContentDescription("Szukaj w nagraniu").performClick()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("fermentac")
+        shot("53-szukanie-w-nagraniu")
+        rule.onNodeWithText("Znalezione fragmenty:", substring = true).assertIsDisplayed()
+        rule.onAllNodesWithText("fermentac", substring = true)[2].performClick()
+        shot("54-po-znalezieniu")
+        rule.onNodeWithContentDescription("Szukaj w nagraniu").assertIsDisplayed()
+        // Taśma dojechała do pełnej godziny: jej część otwiera się sama i świeci słowo.
+        force(graph.player, TapePlayer::class.java, PlayerState(queue = listOf("c1", "c2"), memoId = "c1", positionMs = 3_601_000))
+        shot("tmp")
+        list.performScrollToNode(hasText("1:00:0", substring = true))
+        shot("55-gra")
+        // Odtwarzacz przeszedł na kolejne nagranie, a ekran razem z nim.
+        force(graph.player, TapePlayer::class.java, PlayerState(queue = listOf("c1", "c2"), memoId = "c2", positionMs = 500))
+        shot("56-nastepne")
+        rule.onNodeWithContentDescription("Opcje: Wykład 2, 21 grudnia").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Poprzednie nagranie").performClick()
+        shot("tmp")
+        rule.onNodeWithContentDescription("Opcje: Wykład 1, 16 grudnia").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Wstecz").performClick()
+        shot("tmp")
+        rule.onNodeWithText("Komórka i energia").assertIsDisplayed()
+    }
+
+    /** Dotychczasowy model działa, dopóki nie ma polskiego, a ponowna transkrypcja obejmuje całą kasetę. */
+    @Test fun wyborModeluIOdNowa() {
+        seed(models = false)
+        if (!WorkManager.isInitialized()) WorkManager.initialize(ApplicationProvider.getApplicationContext(), Configuration.Builder().setExecutor { }.build())
+        fun put(spec: ModelSpec) = spec.files.forEach { f ->
+            RandomAccessFile(graph.models.file(spec, f.name).apply { parentFile!!.mkdirs() }, "rw").use { it.setLength(f.bytes) }
+        }
+        assertEquals(null, graph.models.speech)
+        put(ModelSpec.SPEECH)
+        assertEquals(ModelSpec.SPEECH, graph.models.speech)
+        put(ModelSpec.POLISH)
+        assertEquals(ModelSpec.POLISH, graph.models.speech)
+        show(CassetteKey(cells))
+        shot("tmp")
+        rule.onNodeWithContentDescription("Więcej").performClick()
+        rule.onNodeWithText("Transkrybuj wszystko od nowa w nocy").performScrollTo().performClick()
+        shot("59-od-nowa")
+        rule.onNodeWithText("Od nowa").performClick()
+        rule.waitUntil(5000) { runBlocking { graph.library.dao.queue().first() }.map { it.job.memoId }.toSet() == setOf("c1", "c2") }
+        shot("60-kaseta-w-kolejce")
+    }
+
+    @Test fun krotkieNagranieBezSpisu() {
+        seed()
+        show(MemoKey("c1"))
+        shot("57-krotkie")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Dzisiaj zajmiemy się", substring = true))
+        rule.onNodeWithText("Dzisiaj zajmiemy się", substring = true).assertIsDisplayed()
+        rule.onAllNodesWithText("Rozwiń wszystko").assertCountEquals(0)
     }
 
     @Test fun nagrywanie() {
@@ -285,6 +365,9 @@ open class ScreenshotTest {
         Thread.sleep(300)
         rule.waitUntil(5000) { rule.onAllNodesWithText("Wykład 1, 16 grudnia").fetchSemanticsNodes().isNotEmpty() }
         shot("12-szukanie")
+        rule.onNodeWithText("Wykład 1, 16 grudnia").performClick()
+        shot("58-z-szukania")
+        rule.onNodeWithText("Znalezione fragmenty: 1").assertIsDisplayed()
     }
 
     @Test fun ustawienia() { seed(models = false); show(SettingsKey); shot("13-ustawienia") }
@@ -433,7 +516,7 @@ open class ScreenshotTest {
 
     /** Duża czcionka systemowa nie może rozwalić układu. */
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi", fontScale = 1.3f)
-    fun duzaCzcionka() { seed(); show(); shot("20-duza-biblioteka"); shelf(); rule.onAllNodesWithText("Biologia").onFirst().performClick(); shot("21-duza-pudelko"); rule.onAllNodesWithText("Komórka i energia").onFirst().performClick(); shot("22-duza-kaseta") }
+    fun duzaCzcionka() { seed(); show(); shot("20-duza-biblioteka"); shelf(); rule.onAllNodesWithText("Biologia").onFirst().performClick(); shot("21-duza-pudelko"); rule.onAllNodesWithText("Komórka i energia").onFirst().performClick(); shot("22-duza-kaseta"); runBlocking { lecture("c1") }; rule.onNodeWithText("Wykład 1, 16 grudnia").performClick(); shot("23-duze-nagranie") }
 }
 
 @Config(application = DyktafonApp::class, qualifiers = "w412dp-h901dp-notnight-xhdpi")

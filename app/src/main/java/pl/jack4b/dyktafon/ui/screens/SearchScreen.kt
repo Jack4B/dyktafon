@@ -31,8 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import pl.jack4b.dyktafon.data.Memo
-import pl.jack4b.dyktafon.ui.CassetteKey
 import pl.jack4b.dyktafon.ui.LocalUi
+import pl.jack4b.dyktafon.ui.MemoKey
 import pl.jack4b.dyktafon.ui.date
 import pl.jack4b.dyktafon.ui.deck.Screen
 import pl.jack4b.dyktafon.ui.deck.TopBar
@@ -71,13 +71,14 @@ fun SearchScreen(boxId: Long?) {
         } else {
             LazyColumn(Modifier.weight(1f).imePadding(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
                 items(hits.orEmpty(), key = { it.id }) { m ->
-                    Column(Modifier.fillMaxWidth().clickable { ui.open(CassetteKey(m.cassetteId, m.id)) }.padding(vertical = 12.dp)) {
+                    val excerpt = excerpt(m.searchText, query.trim())
+                    Column(Modifier.fillMaxWidth().clickable { ui.open(MemoKey(m.id, if (excerpt == null) "" else query.trim())) }.padding(vertical = 12.dp)) {
                         Text(highlight(m.title, query.trim()), color = Deck.Ink, style = Type.Strong, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             "${tapes.firstOrNull { it.cassette.id == m.cassetteId }?.cassette?.title ?: "Nieposegregowane"}, ${date(m.createdAt)}",
                             color = Deck.Dim, style = Type.Small,
                         )
-                        excerpt(m.searchText, query.trim())?.let { Text(highlight(it, query.trim()), Modifier.padding(top = 4.dp), color = Deck.Ink, style = Type.Small) }
+                        excerpt?.let { Text(highlight(it, query.trim()), Modifier.padding(top = 4.dp), color = Deck.Ink, style = Type.Small) }
                     }
                     HorizontalDivider(color = Deck.Line)
                 }
@@ -94,7 +95,7 @@ fun excerpt(text: String, query: String): String? {
     return (if (from > 0) "…" else "") + text.substring(from, to).replace('\n', ' ') + if (to < text.length) "…" else ""
 }
 
-private fun highlight(text: String, query: String): AnnotatedString = buildAnnotatedString {
+internal fun highlight(text: String, query: String): AnnotatedString = buildAnnotatedString {
     var from = 0
     while (query.isNotEmpty()) {
         val at = text.indexOf(query, from, ignoreCase = true)

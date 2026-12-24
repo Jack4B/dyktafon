@@ -105,7 +105,8 @@ fun SettingsScreen() {
                 SettingsGroup.RECORDING -> Icons.Mic to "${s.quality.label}, ${s.quality.hint}"
                 SettingsGroup.FOLDERS -> Icons.Folder to if (folders.isEmpty()) "Wczytaj nagrania z ich folderów" else folders.joinToString { it.name }
                 SettingsGroup.SPEECH -> Icons.Text to when {
-                    models[ModelSpec.SPEECH] != ModelState.Ready -> "Pobierz model, żeby zacząć"
+                    models[ModelSpec.POLISH] != ModelState.Ready ->
+                        if (models[ModelSpec.SPEECH] == ModelState.Ready) "Jest dokładniejszy model do polskiego" else "Pobierz model, żeby zacząć"
                     s.planEnabled -> "W nocy, ${clock(s.windowStart)}–${clock(s.windowEnd)}"
                     else -> "Tylko ręcznie"
                 }

@@ -47,6 +47,17 @@ data class Word(
 )
 
 /**
+ * Spis treści długiego tekstu: numery akapitów pogrupowane po [spanMs] nagrania.
+ * Krótki tekst mieści się w jednej części i nie potrzebuje spisu.
+ */
+fun List<Segment>.parts(spanMs: Long = 5 * 60_000L): List<IntRange> {
+    if (isEmpty()) return emptyList()
+    if (last().endMs - first().startMs < 2 * spanMs) return listOf(indices)
+    val starts = indices.filter { it == 0 || this[it].startMs / spanMs != this[it - 1].startMs / spanMs }
+    return starts.mapIndexed { i, from -> from until (starts.getOrNull(i + 1) ?: size) }
+}
+
+/**
  * Zamienia akapit po ręcznej poprawce na słowa z czasami. Słowa nietknięte (z początku i końca)
  * zachowują dokładne czasy, a poprawiony środek dostaje czasy rozłożone równo w swojej luce.
  */

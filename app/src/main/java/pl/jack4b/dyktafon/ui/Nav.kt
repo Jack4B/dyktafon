@@ -18,8 +18,11 @@ import pl.jack4b.dyktafon.data.RecordTarget
 
 @Serializable data class BoxKey(val id: Long) : NavKey
 
-/** [id] = null to „Nieposegregowane”. */
-@Serializable data class CassetteKey(val id: Long?, val memoId: String? = null) : NavKey
+/** [id] = null to „Nieposegregowane”. [newest] przewija do ostatniego nagrania. */
+@Serializable data class CassetteKey(val id: Long?, val newest: Boolean = false) : NavKey
+
+/** Jedno nagranie z tekstem. [query] od razu szuka w jego treści. */
+@Serializable data class MemoKey(val id: String, val query: String = "") : NavKey
 
 @Serializable data object RecordKey : NavKey
 

@@ -2,6 +2,14 @@
 
 Opis wersji trafia do wydania na GitHubie, a stamtąd do okna aktualizacji w aplikacji.
 
+## 2.5.0
+
+- Kaseta to teraz krótka lista nagrań z dwiema linijkami podglądu. Cały tekst otwiera się po dotknięciu nagrania.
+- Długi tekst jest zwinięty w części po pięć minut, jak spis treści. Część, która właśnie gra, otwiera się sama.
+- Szukanie wewnątrz nagrania. Dotknięcie wyniku pokazuje to miejsce w tekście.
+- Nowy model mowy dostrojony do polskiego: mniej błędów przy tym samym rozmiarze i szybkości. Pobierz go w Ustawieniach, Transkrypcja. Do tego czasu działa dotychczasowy.
+- W menu kasety: Transkrybuj wszystko od nowa w nocy.
+
 ## 2.4.1
 
 - Wczytywanie nagrań jest dużo szybsze: plik trafia do biblioteki od razu, a zmniejsza się potem w tle, po kilka naraz.

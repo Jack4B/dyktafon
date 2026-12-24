@@ -90,7 +90,7 @@ class DeviceTest {
     /** Wymaga modelu mowy i pliku mowa.ogg w pamięci aplikacji; bez nich jest pomijany. */
     @Test fun transkrypcjaPrzezKolejke(): Unit = runBlocking {
         val sample = File(app.filesDir, "mowa.ogg")
-        assumeTrue(sample.exists() && graph.models.isReady(ModelSpec.SPEECH))
+        assumeTrue(sample.exists() && graph.models.speech != null)
         val stored = File(graph.library.audioDir, "mowa.ogg").also { sample.copyTo(it, overwrite = true) }
         val memo = Memo("mowa", null, "Mowa", 0, OggOpusWriter.durationMs(stored), stored.name, stored.length())
         graph.library.dao.eraseMemos(listOf(memo.id))

@@ -110,12 +110,15 @@ class Processing(
 
 /** Model, który trzeba najpierw pobrać; odszumianie ma swój w aplikacji. */
 val JobType.model: ModelSpec? get() = when (this) {
-    JobType.TRANSCRIBE -> ModelSpec.SPEECH
+    JobType.TRANSCRIBE -> ModelSpec.POLISH
     JobType.SUMMARIZE -> ModelSpec.SUMMARY
     JobType.CLEAN -> null
 }
 
-fun ModelStore.canRun(type: JobType) = type.model?.let { isReady(it) } != false
+fun ModelStore.canRun(type: JobType) = when (type) {
+    JobType.TRANSCRIBE -> speech != null
+    else -> type.model?.let { isReady(it) } != false
+}
 
 /** Stan telefonu w chwili pytania. */
 class PhoneState(context: Context) {

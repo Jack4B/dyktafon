@@ -36,6 +36,7 @@ import pl.jack4b.dyktafon.data.Slot
 import pl.jack4b.dyktafon.data.Transcript
 import pl.jack4b.dyktafon.data.Window
 import pl.jack4b.dyktafon.data.Word
+import pl.jack4b.dyktafon.data.parts
 import pl.jack4b.dyktafon.data.current
 import pl.jack4b.dyktafon.data.edited
 import pl.jack4b.dyktafon.data.fallsOn
@@ -296,5 +297,26 @@ class LogicTest {
         assertTrue(isNewer("2.2.1", "2.2"))
         assertFalse(isNewer("2.2.0", "2.2"))
         assertFalse(isNewer("2.1.9", "2.2.0"))
+    }
+
+    @Test fun spisTresci() {
+        fun talk(minutes: Int) = pl.jack4b.dyktafon.ai.paragraphs((0 until minutes * 120).map { Word(if (it % 12 == 11) "koniec." else "słowo", it * 500L, it * 500L + 400) })
+        assertEquals("krótkie bez podziału", 1, talk(9).parts().size)
+        assertEquals(emptyList<IntRange>(), emptyList<pl.jack4b.dyktafon.data.Segment>().parts())
+        val long = talk(90)
+        val parts = long.parts()
+        assertEquals(18, parts.size)
+        assertEquals("każdy akapit dokładnie raz", long.indices.toList(), parts.flatten())
+        parts.forEachIndexed { i, p -> assertEquals(i.toLong(), long[p.first].startMs / 300_000) }
+        // Długa cisza w środku nie tworzy pustych części.
+        val gap = long.filter { it.startMs !in 600_000..2_400_000 }
+        assertEquals(gap.indices.toList(), gap.parts().flatten())
+        assertTrue(gap.parts().none { it.isEmpty() })
+    }
+
+    /** Aplikacja musi oczekiwać dokładnie tych plików, które robi przepis z katalogu model. */
+    @Test fun sumyPolskiegoModelu() {
+        val recipe = java.io.File("../model/SHA256SUMS").readLines().associate { it.substringAfter("  ") to it.substringBefore(" ") }
+        assertEquals(recipe, pl.jack4b.dyktafon.ai.ModelSpec.POLISH.files.associate { it.name to it.sha256 })
     }
 }

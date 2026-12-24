@@ -208,7 +208,8 @@ data class MenuItem(val label: String, val danger: Boolean = false, val onClick:
 
 @Composable
 fun MenuSheet(title: String, items: List<MenuItem>, onClose: () -> Unit) = Sheet(title, onClose) {
-    items.forEach { item ->
+    // Przy dużej czcionce menu bywa wyższe niż ekran.
+    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { items.forEach { item ->
         Text(
             item.label,
             Modifier.fillMaxWidth().clickable {
@@ -217,7 +218,7 @@ fun MenuSheet(title: String, items: List<MenuItem>, onClose: () -> Unit) = Sheet
             }.padding(vertical = 15.dp),
             color = if (item.danger) Deck.Rec else Deck.Ink, style = Type.Body,
         )
-    }
+    } }
 }
 
 @Composable

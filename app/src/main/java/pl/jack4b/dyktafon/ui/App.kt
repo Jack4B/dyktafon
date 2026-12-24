@@ -45,6 +45,7 @@ import pl.jack4b.dyktafon.audio.RecorderService
 import pl.jack4b.dyktafon.data.RecordTarget
 import pl.jack4b.dyktafon.ui.screens.BoxScreen
 import pl.jack4b.dyktafon.ui.screens.CassetteScreen
+import pl.jack4b.dyktafon.ui.screens.MemoScreen
 import pl.jack4b.dyktafon.ui.screens.LibraryScreen
 import pl.jack4b.dyktafon.ui.screens.PlanScreen
 import pl.jack4b.dyktafon.ui.screens.RecordScreen
@@ -115,7 +116,7 @@ private fun Main(graph: Graph, recordRequests: Int, stack: NavBackStack<NavKey>)
         } else if (RecordKey in stack) {
             stack.remove(RecordKey)
             val result = graph.recorder.state.value
-            val key = CassetteKey(result.target.cassetteId)
+            val key = CassetteKey(result.target.cassetteId, newest = true)
             if ((stack.lastOrNull() as? CassetteKey)?.id != key.id || stack.lastOrNull() !is CassetteKey) stack.add(key)
         }
     }
@@ -142,7 +143,8 @@ private fun Main(graph: Graph, recordRequests: Int, stack: NavBackStack<NavKey>)
                     entry<LibraryKey> { if (Deck.modern) TodayScreen() else LibraryScreen() }
                     entry<BoxesKey> { if (Deck.modern) ShelfScreen() else LibraryScreen() }
                     entry<BoxKey> { BoxScreen(it.id) }
-                    entry<CassetteKey> { CassetteScreen(it.id, it.memoId) }
+                    entry<CassetteKey> { CassetteScreen(it.id, it.newest) }
+                    entry<MemoKey> { MemoScreen(it.id, it.query) }
                     entry<RecordKey> { RecordScreen() }
                     entry<PlanKey> { PlanScreen() }
                     entry<SlotsKey> { SlotsScreen() }

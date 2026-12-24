@@ -27,7 +27,7 @@ Zbudowany pod Realme GT 7T (Dimensity 8400-Max, Mali-G720, 120 Hz). Działa na k
 | --- | --- |
 | Interfejs | Kotlin, Jetpack Compose, Navigation 3 |
 | Dźwięk | AudioRecord, MediaCodec Opus, własny zapis Ogg, Media3 |
-| Transkrypcja | sherpa-onnx, Parakeet TDT 0.6b v3 int8, Silero VAD, na procesorze |
+| Transkrypcja | sherpa-onnx, Parakeet TDT 0.6b dostrojony do polskiego (int8, przepis w `model`), Silero VAD, na procesorze |
 | Odszumianie | sherpa-onnx, DPDFNet-2 48 kHz, w aplikacji (10 MB) |
 | Streszczenia | LiteRT-LM, Gemma 4 E2B, na GPU lub procesorze |
 | Dane | Room, DataStore, WorkManager |

@@ -17,9 +17,21 @@ import kotlinx.coroutines.withContext
 data class ModelFile(val name: String, val bytes: Long, val sha256: String)
 
 enum class ModelSpec(val title: String, val about: String, val baseUrl: String, val files: List<ModelFile>) {
+    /** Parakeet v3 dostrojony do polskiego przez shefowl. Przepis na te pliki jest w katalogu model. */
+    POLISH(
+        "Transkrypcja po polsku",
+        "Parakeet dostrojony do polskiego, najmniej błędów",
+        "https://github.com/Jack4B/dyktafon/releases/download/model-pl-1/",
+        listOf(
+            ModelFile("tokens.txt", 93_939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
+            ModelFile("joiner.int8.onnx", 6_355_277, "fc772b18678bb6ab2b6998bee466c186b4354b2449b5d4ac2fd1c192440c6020"),
+            ModelFile("decoder.int8.onnx", 11_845_274, "dd4f5fc6f6988356e9820578b9aefa6db828bedfd67dcd8acf991d2c07d2bd60"),
+            ModelFile("encoder.int8.onnx", 653_297_128, "3338ff226a9a8c4010ec805cb11ad4a20355f3f42a9ce281814731a6fb6b33a6"),
+        ),
+    ),
     SPEECH(
-        "Transkrypcja",
-        "Parakeet v3, polski i 24 inne języki europejskie",
+        "Transkrypcja wielojęzyczna",
+        "Parakeet v3, 25 języków. Działa, gdy nie ma polskiego",
         "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/",
         listOf(
             ModelFile("tokens.txt", 93_939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d"),
@@ -56,6 +68,9 @@ class ModelStore(private val root: File) {
     fun file(spec: ModelSpec, name: String) = File(File(root, spec.name.lowercase()), name)
 
     fun isReady(spec: ModelSpec) = spec.files.all { file(spec, it.name).length() == it.bytes }
+
+    /** Model mowy do użycia: polski, a bez niego wielojęzyczny pobrany wcześniej. */
+    val speech: ModelSpec? get() = listOf(ModelSpec.POLISH, ModelSpec.SPEECH).firstOrNull(::isReady)
 
     private fun set(spec: ModelSpec, state: ModelState) = _states.update { it + (spec to state) }
 

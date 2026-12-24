@@ -103,7 +103,7 @@ fun PlanScreen() {
             }
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = if (Deck.modern) 24.dp else 20.dp, vertical = 14.dp)) {
-            if (models[ModelSpec.SPEECH] != ModelState.Ready) {
+            if (models[ModelSpec.POLISH] != ModelState.Ready && models[ModelSpec.SPEECH] != ModelState.Ready) {
                 item {
                     Column(
                         Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(if (Deck.modern) 24.dp else 6.dp)).background(Deck.Panel).padding(16.dp),

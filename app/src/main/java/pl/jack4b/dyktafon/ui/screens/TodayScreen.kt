@@ -47,6 +47,7 @@ import pl.jack4b.dyktafon.ui.BoxKey
 import pl.jack4b.dyktafon.ui.BoxesKey
 import pl.jack4b.dyktafon.ui.CassetteKey
 import pl.jack4b.dyktafon.ui.LocalUi
+import pl.jack4b.dyktafon.ui.MemoKey
 import pl.jack4b.dyktafon.ui.PlanKey
 import pl.jack4b.dyktafon.ui.SearchKey
 import pl.jack4b.dyktafon.ui.SettingsKey
@@ -120,7 +121,7 @@ fun TodayScreen() {
                 ) {
                     RecentRow(
                         m, queue.firstOrNull { it.job.memoId == m.id }, player,
-                        onOpen = { ui.open(CassetteKey(m.cassetteId, m.id)) },
+                        onOpen = { ui.open(MemoKey(m.id)) },
                         onLong = { actions.openMenu(m.id) },
                         onPlay = {
                             if (player.value.memoId == m.id) graph.player.toggle()
